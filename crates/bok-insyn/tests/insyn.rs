@@ -958,7 +958,10 @@ fn the_annual_report_has_a_tab() {
         String::from_utf8(i.get("ar-2026/arsredovisning.html").unwrap().unwrap().body).unwrap()
     };
     let without = page(&f);
-    assert!(without.contains("<h1>Årsredovisning 2026</h1>"), "{without}");
+    assert!(
+        without.contains("<h1>Årsredovisning 2026</h1>"),
+        "{without}"
+    );
     assert!(without.contains("texter för 2026 saknas"), "{without}");
     let text: serde_json::Value =
         serde_json::from_str(include_str!("../../../docs/arsredovisning-exempel.json")).unwrap();
@@ -970,5 +973,8 @@ fn the_annual_report_has_a_tab() {
     assert!(with.contains("<div class=\"arsredovisning\">"), "{with}");
     // Bolagsnamnet med < och & går genom esc även här.
     assert!(with.contains("Insynsbolaget &lt;AB&gt; &amp; Co"), "{with}");
-    assert!(with.contains("ar-2026/arsredovisning.html\""), "fliken finns");
+    assert!(
+        with.contains("ar-2026/arsredovisning.html\""),
+        "fliken finns"
+    );
 }

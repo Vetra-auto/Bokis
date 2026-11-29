@@ -1,5 +1,6 @@
 //! CSV-exporter från banker. Kolumnerna anges med ett [`CsvFormat`],
-//! eftersom varje bank har sitt eget upplägg.
+//! eftersom varje bank har sitt eget upplägg. Stripes saldohistorik har
+//! kolumner som hittas på namn och läses av [`crate::stripe`].
 
 use crate::{assign_entry_ids, parse_amount_with_decimal, parse_date, BankError, BankRow};
 
@@ -20,6 +21,15 @@ pub enum RowOrder {
     OldestFirst,
     /// Senaste raden först. Raderna vänds, så att de kommer i tidsordning.
     NewestFirst,
+}
+
+/// Hur kolumnerna hittas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CsvLayout {
+    /// Kolumnerna står på fasta platser, som `CsvFormat` anger.
+    Columns,
+    /// Stripes saldohistorik: kolumnerna hittas på namn (se [`crate::stripe`]).
+    Stripe,
 }
 
 /// Rubrikraden i Lunar Business export av kontoutdrag som CSV.
@@ -49,6 +59,8 @@ pub struct CsvFormat {
     /// export som överlappar en tidigare, också om texten har ändrats.
     pub col_transaction_id: Option<usize>,
     pub order: RowOrder,
+    /// Fasta kolumner eller Stripes kolumner på namn.
+    pub layout: CsvLayout,
 }
 
 impl CsvFormat {
@@ -73,6 +85,7 @@ impl CsvFormat {
             col_reference: None,
             col_transaction_id: None,
             order: RowOrder::Unknown,
+            layout: CsvLayout::Columns,
         }
     }
 
@@ -99,16 +112,32 @@ impl CsvFormat {
             col_reference: None,
             col_transaction_id: Some(5),
             order: RowOrder::NewestFirst,
+            layout: CsvLayout::Columns,
         }
     }
 
-    /// Väljer format efter filens rubrikrad. Lunar Business känns igen; allt
-    /// annat läses som det enkla formatet.
+    /// Stripes saldohistorik, `balance_history.csv` (Dashboard, Saldon,
+    /// Exportera). Kolumnerna hittas på namn, raden får nettot som belopp och
+    /// raderna sorteras på tidpunkt. Filen har inget löpande saldo, så
+    /// saldokontrollen görs inte. Se [`crate::stripe`].
+    pub fn stripe(account: impl Into<String>) -> Self {
+        Self {
+            name: "Stripe saldohistorik (balance_history.csv)",
+            delimiter: ',',
+            layout: CsvLayout::Stripe,
+            ..Self::simple(account)
+        }
+    }
+
+    /// Väljer format efter filens rubrikrad. Lunar Business och Stripes
+    /// saldohistorik känns igen; allt annat läses som det enkla formatet.
     pub fn detect(data: &[u8], account: impl Into<String>) -> Self {
         let text = decode(data, TextEncoding::Utf8);
         let header = text.lines().next().unwrap_or("").trim();
         if header == LUNAR_HEADER {
             Self::lunar(account)
+        } else if crate::stripe::is_header(header) {
+            Self::stripe(account)
         } else {
             Self::simple(account)
         }
@@ -141,7 +170,7 @@ fn decode(data: &[u8], encoding: TextEncoding) -> String {
 
 /// Delar en CSV-rad i fält. Hanterar citerade fält med avgränsare och
 /// dubblerade citattecken inuti.
-fn split_line(line: &str, delimiter: char) -> Vec<String> {
+pub(crate) fn split_line(line: &str, delimiter: char) -> Vec<String> {
     let mut fields = Vec::new();
     let mut current = String::new();
     let mut quoted = false;
@@ -175,6 +204,9 @@ fn field(fields: &[String], col: usize, line: usize) -> Result<&str, BankError> 
 /// banken skriver senaste raden först och annars i filens ordning.
 pub fn parse_csv(data: &[u8], format: &CsvFormat) -> Result<Vec<BankRow>, BankError> {
     let text = decode(data, format.encoding);
+    if format.layout == CsvLayout::Stripe {
+        return crate::stripe::parse(&text, &format.account);
+    }
     let mut rows = Vec::new();
     let mut bank_refs = Vec::new();
     for (index, line_text) in text.lines().enumerate() {
@@ -330,6 +362,7 @@ mod tests {
             col_reference: Some(4),
             col_transaction_id: None,
             order: RowOrder::Unknown,
+            layout: CsvLayout::Columns,
         };
         let data = "02.11.2026,03.11.2026,\"Bankgiro, Telia\",-150.50,OCR123\n";
         let rows = parse_csv(data.as_bytes(), &format).unwrap();
@@ -394,6 +427,16 @@ mod tests {
         let format = CsvFormat::detect(empty.as_bytes(), "konto");
         let rows = parse_csv(empty.as_bytes(), &format).unwrap();
         assert!(rows.is_empty());
+        assert_eq!(balances_from_rows(&rows, format.order), None);
+    }
+
+    #[test]
+    fn stripe_is_recognized_by_its_header() {
+        let data = crate::stripe::tests::EXAMPLE.as_bytes();
+        let format = CsvFormat::detect(data, "Stripe");
+        assert_eq!(format.layout, CsvLayout::Stripe);
+        let rows = parse_csv(data, &format).unwrap();
+        assert_eq!(rows.len(), 3);
         assert_eq!(balances_from_rows(&rows, format.order), None);
     }
 }

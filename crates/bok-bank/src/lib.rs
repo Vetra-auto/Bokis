@@ -6,7 +6,8 @@
 //! kan matchas mot verifikationer.
 //!
 //! - [`parse_camt053`] läser ISO 20022 camt.053 (version .02 och .08).
-//! - [`parse_csv`] läser en CSV-export med ett angivet [`CsvFormat`].
+//! - [`parse_csv`] läser en CSV-export med ett angivet [`CsvFormat`], också
+//!   Stripes saldohistorik ([`stripe`]).
 //! - [`parse_amount`] tolkar svenska och internationella beloppsformat till öre.
 //!
 //! Varje rad får ett stabilt [`BankRow::entry_id`], så att samma rad inte
@@ -14,13 +15,14 @@
 
 mod camt;
 mod csv;
+pub mod stripe;
 
 use chrono::NaiveDate;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 pub use camt::parse_camt053;
-pub use csv::{balances_from_rows, parse_csv, CsvFormat, RowOrder, TextEncoding};
+pub use csv::{balances_from_rows, parse_csv, CsvFormat, CsvLayout, RowOrder, TextEncoding};
 
 /// Fel vid inläsning av bankfiler.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

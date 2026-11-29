@@ -275,6 +275,95 @@ fn bank_statement_is_imported_and_reconciled() {
     );
 }
 
+/// En påhittad saldohistorik från Stripe: två betalningar och en utbetalning.
+const STRIPE: &str = "id,Type,Source,Amount,Fee,Net,Currency,Created (UTC),Available On (UTC),Description\n\
+    txn_exempel0003,payout,po_exempel0001,\"-240,87\",\"0,00\",\"-240,87\",sek,2026-11-20 06:00,2026-11-20 06:00,STRIPE PAYOUT\n\
+    txn_exempel0002,charge,ch_exempel0002,\"125,00\",\"4,38\",\"120,62\",sek,2026-11-12 09:30,2026-11-19 00:00,Prenumeration\n\
+    txn_exempel0001,charge,ch_exempel0001,\"125,00\",\"4,75\",\"120,25\",sek,2026-11-11 23:45,2026-11-18 00:00,Prenumeration\n";
+
+#[test]
+fn stripe_balance_is_a_bank_account() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let chart = env.path("konton.txt");
+    std::fs::write(
+        &chart,
+        "1686;Fordringar för kontokort och kuponger\n1930;Företagskonto\n2611;Utgående moms 25 %\n\
+         3001;Försäljning\n6570;Bankkostnader\n",
+    )
+    .unwrap();
+    env.ok(&["konto", "importera", chart.to_str().unwrap()]);
+    let file = env.path("balance_history.csv");
+    std::fs::write(&file, STRIPE).unwrap();
+    let import = [
+        "bank",
+        "importera",
+        file.to_str().unwrap(),
+        "--csv-account",
+        "Stripe",
+        "--account",
+        "1686",
+    ];
+    let out = env.ok(&import);
+    assert!(out.contains("läses som Stripe saldohistorik"), "{out}");
+    assert!(
+        out.contains("Konto Stripe (SEK): 3 rader, summa 0,00"),
+        "{out}"
+    );
+    assert!(
+        out.contains("3 nya bankrader inlästa mot konto 1686"),
+        "{out}"
+    );
+    let again = env.ok(&import);
+    assert!(
+        again.contains("0 nya bankrader inlästa mot konto 1686, 3 fanns redan"),
+        "{again}"
+    );
+    let rows = env.ok(&["bank", "rader"]);
+    assert!(rows.contains("brutto 125,00, avgift 4,75"), "{rows}");
+
+    // Betalningen bokas brutto med avgiften för sig; 1686 får nettot.
+    env.ok(&[
+        "foresla",
+        "--date",
+        "2026-11-11",
+        "--text",
+        "Prenumeration via Stripe",
+        "--line",
+        "1686=120,25",
+        "--line",
+        "6570=4,75",
+        "--line",
+        "3001=-100,00",
+        "--line",
+        "2611=-25,00",
+        "--approve",
+    ]);
+    env.ok(&["bank", "matcha", "1", "A1"]);
+    // Utbetalningen till banken: 1930 debet, 1686 kredit.
+    env.ok(&[
+        "foresla",
+        "--date",
+        "2026-11-20",
+        "--text",
+        "Utbetalning från Stripe",
+        "--line",
+        "1930=240,87",
+        "--line",
+        "1686=-240,87",
+        "--approve",
+    ]);
+    env.ok(&["bank", "matcha", "3", "A2"]);
+    let all = env.ok(&["bank", "rader", "--all"]);
+    assert!(
+        all.contains("avstämd mot A1") && all.contains("avstämd mot A2"),
+        "{all}"
+    );
+}
+
 #[test]
 fn cases_are_answered_and_only_flags_change_status() {
     let Some(env) = Env::new() else {

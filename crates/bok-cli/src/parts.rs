@@ -71,8 +71,9 @@ pub enum BankCmd {
     #[command(visible_alias = "importera")]
     Import {
         file: PathBuf,
-        /// För CSV: bankkontot. En export från Lunar Business känns igen på rubrikraden; annars är
-        /// formatet datum;text;belopp;saldo med rubrikrad.
+        /// För CSV: bankkontot. Lunar Business och Stripes saldohistorik (balance_history.csv,
+        /// till exempel med --account 1686) känns igen på rubrikraden; annars är formatet
+        /// datum;text;belopp;saldo med rubrikrad.
         #[arg(long)]
         csv_account: Option<String>,
         /// Bokföringskontot som banken motsvarar.

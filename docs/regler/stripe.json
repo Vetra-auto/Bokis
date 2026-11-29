@@ -1,0 +1,13 @@
+{
+  "regel": "Kortbetalningar via Stripe: pengarna ligger hos Stripe tills de betalas ut och bokas under tiden på ett eget fordringskonto, i BAS 1686 (Fordringar för kontokort och kuponger), vars bankrader kommer från Stripes saldohistorik (balance_history.csv). Varje bankrad har nettot som belopp och bruttobeloppet och avgiften i texten. En betalning bokas brutto: 1686 debet med nettot, avgiften debet på 6570 (Bankkostnader), och försäljningen kredit på intäktskontot och den utgående momsen på 2611 (eller 2621/2631) enligt kvittot eller fakturan som Stripe skapade för köpet; räkna aldrig fram momsen själv om underlaget inte visar den. En återbetalning bokas omvänt mot samma konton. En utbetalning (Utbetalning till bank) bokas 1930 debet och 1686 kredit, en gång; stäm av Stripe-raden mot den verifikationen och insättningen på bankkontot med en förklaring som hänvisar till samma verifikation. Avgiften: följ Stripes avgiftsunderlag. Anger det ingen moms och det är oklart om avgiften är momsfri eller ska redovisas med omvänd betalningsskyldighet (regeln omvand-betalningsskyldighet), ställ en fråga i stället för att gissa.",
+  "lagrum": [
+    "BFNAR 2013:2 kommentaren till punkt 3.3 (en betalning som syns i internetbanken räknas som mottagen uppgift; Bokis behandlar Stripes saldohistorik som kontoutdraget för fordran på Stripe)",
+    "Mervärdesskattelagen (2023:200)",
+    "BAS 2026: 1686 Fordringar för kontokort och kuponger, 6570 Bankkostnader"
+  ],
+  "kallor": [
+    "https://www.bfn.se/wp-content/uploads/vl13-2-bokforing.pdf",
+    "https://www.bas.se/wp-content/uploads/2026/04/BAS_kontoplan_2026_v2.pdf"
+  ],
+  "kontrollerad": "2026-11-30"
+}
