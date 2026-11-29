@@ -1,0 +1,382 @@
+//! Hela årsredovisningen: förvaltningsberättelse, resultaträkning,
+//! balansräkning, noter, underskrifter och fastställelseintyg, med
+//! kontrollerna.
+//!
+//! Förvaltningsberättelsen har K2:s rubriker för aktiebolag (punkt 4.9):
+//! verksamheten (allmänt, med sätet, och väsentliga händelser),
+//! flerårsöversikt (punkt 5.5: nettoomsättning, resultat efter finansiella
+//! poster och soliditet för året och upp till tre föregående år),
+//! förändringar i eget kapital (ÅRL 6 kap. 2 § andra stycket) och
+//! resultatdisposition (6 kap. 2 § första stycket, K2 punkt 5.8: summan av
+//! fritt eget kapital, i hela kronor).
+
+use std::collections::BTreeMap;
+
+use bok_core::AccountNumber;
+use bok_inventarier::Asset;
+
+use crate::equity::{self, RESTRICTED};
+use crate::figures::YearFigures;
+use crate::notes::{self, Note};
+use crate::text::ReportText;
+
+/// Det som behövs för att ta fram årsredovisningen.
+#[derive(Debug, Clone)]
+pub struct ReportInput {
+    /// Företagets namn.
+    pub company_name: String,
+    /// Organisationsnumret.
+    pub org_number: String,
+    /// Räkenskapsåren, det aktuella först och sedan bakåt (högst fyra används).
+    pub years: Vec<YearFigures>,
+    /// Inventarieregistret.
+    pub assets: Vec<Asset>,
+    /// Kontonamnen vid årets slut, för noterna.
+    pub account_names: BTreeMap<AccountNumber, String>,
+    /// Styrelsens texter.
+    pub text: ReportText,
+    /// Är det bolagets första räkenskapsår?
+    pub first_year: bool,
+}
+
+/// En kontroll av årsredovisningen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    /// Vad som kontrolleras.
+    pub name: String,
+    /// `None` när kontrollen gick igenom, annars vad som är fel.
+    pub problem: Option<String>,
+}
+
+/// Förändringar i eget kapital för en post, i hela kronor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EquityChange {
+    /// Postens namn.
+    pub post: &'static str,
+    /// Belopp vid årets ingång.
+    pub opening: i64,
+    /// Övriga förändringar under året: resultatdisposition, nyemission,
+    /// aktieägartillskott och utdelning.
+    pub other: i64,
+    /// Årets resultat (bara för posten Årets resultat).
+    pub result: i64,
+    /// Belopp vid årets utgång.
+    pub closing: i64,
+}
+
+/// Årsredovisningen, färdig att visa.
+#[derive(Debug, Clone)]
+pub struct AnnualReport {
+    /// Indata.
+    pub input: ReportInput,
+    /// Förändringar i eget kapital, poster med belopp.
+    pub equity_changes: Vec<EquityChange>,
+    /// Summan av fritt eget kapital i hela kronor.
+    pub free_equity_kr: i64,
+    /// Föreslagen utdelning i hela kronor.
+    pub dividend_kr: i64,
+    /// Det som balanseras i ny räkning.
+    pub carried_forward_kr: i64,
+    /// Noterna.
+    pub notes: Vec<Note>,
+    /// Notnumret för anläggningstillgångarna, som balansräkningen hänvisar till.
+    pub asset_note: Option<u32>,
+    /// Kontrollerna.
+    pub checks: Vec<Check>,
+}
+
+fn check(name: &str, problem: Option<String>) -> Check {
+    Check {
+        name: name.into(),
+        problem,
+    }
+}
+
+impl AnnualReport {
+    /// Tar fram årsredovisningen ur indata.
+    pub fn build(input: ReportInput) -> AnnualReport {
+        let current = &input.years[0];
+        let result_kr = current.result_kr();
+        let posts: Vec<&'static str> = equity::posts().collect();
+        let equity_changes: Vec<EquityChange> = posts
+            .iter()
+            .enumerate()
+            .map(|(i, post)| {
+                let opening = current.opening_equity_kr[i];
+                let closing = current.equity_kr[i];
+                let result = if i == equity::YEAR_RESULT {
+                    result_kr
+                } else {
+                    0
+                };
+                EquityChange {
+                    post,
+                    opening,
+                    other: closing - opening - result,
+                    result,
+                    closing,
+                }
+            })
+            .filter(|c| c.opening != 0 || c.other != 0 || c.result != 0 || c.closing != 0)
+            .collect();
+        let free_equity_kr: i64 = current.equity_kr[RESTRICTED.len()..].iter().sum();
+        let dividend_kr = input.text.dividend_kr;
+        let (notes, asset_note) = notes::build(
+            &input.text,
+            &input.assets,
+            current.start,
+            current.end,
+            &input.account_names,
+        );
+        let mut report = AnnualReport {
+            input,
+            equity_changes,
+            free_equity_kr,
+            dividend_kr,
+            carried_forward_kr: free_equity_kr - dividend_kr,
+            notes,
+            asset_note,
+            checks: Vec::new(),
+        };
+        report.checks = report.run_checks();
+        report
+    }
+
+    /// Det aktuella räkenskapsåret.
+    pub fn current(&self) -> &YearFigures {
+        &self.input.years[0]
+    }
+
+    /// Föregående räkenskapsår, om det finns i bokföringen.
+    pub fn prior(&self) -> Option<&YearFigures> {
+        self.input.years.get(1)
+    }
+
+    /// Åren i flerårsöversikten: det aktuella och upp till tre föregående.
+    pub fn multi_year(&self) -> &[YearFigures] {
+        &self.input.years[..self.input.years.len().min(4)]
+    }
+
+    /// Sant om alla kontroller gick igenom.
+    pub fn is_ok(&self) -> bool {
+        self.checks.iter().all(|c| c.problem.is_none())
+    }
+
+    fn run_checks(&self) -> Vec<Check> {
+        let y = self.current();
+        let mut out = Vec::new();
+        let ore_balanced = y.ink2r_assets_ore == y.ink2r_equity_and_liabilities_ore;
+        let kr_balanced = y.total_assets_kr() == y.total_equity_and_liabilities_kr();
+        out.push(check(
+            "Balansräkningen balanserar",
+            (!ore_balanced || !kr_balanced).then(|| {
+                format!(
+                    "tillgångar {} kr, eget kapital och skulder {} kr (i öre {} mot {})",
+                    y.total_assets_kr(),
+                    y.total_equity_and_liabilities_kr(),
+                    y.ink2r_assets_ore,
+                    y.ink2r_equity_and_liabilities_ore
+                )
+            }),
+        ));
+        let rr_ore: i64 = y.income_ore.iter().sum();
+        out.push(check(
+            "Resultaträkningens årets resultat stämmer med resultatkontona",
+            (rr_ore != y.result_ore).then(|| {
+                format!(
+                    "posterna summerar till {rr_ore} öre men resultatkontona ger {} öre",
+                    y.result_ore
+                )
+            }),
+        ));
+        out.push(check(
+            "Årets resultat är detsamma i resultat- och balansräkningen",
+            (y.equity_kr[equity::YEAR_RESULT] != y.result_kr()).then(|| {
+                format!(
+                    "{} kr i balansräkningen, {} kr i resultaträkningen",
+                    y.equity_kr[equity::YEAR_RESULT],
+                    y.result_kr()
+                )
+            }),
+        ));
+        let equity_ore: i64 = y.equity_ore.iter().sum();
+        let changes_closing: i64 = self.equity_changes.iter().map(|c| c.closing).sum();
+        out.push(check(
+            "Eget kapital går ihop: posterna, INK2R och förändringarna",
+            (equity_ore != y.ink2r_equity_ore || changes_closing != y.total_equity_kr()).then(|| {
+                format!(
+                    "posterna {equity_ore} öre, INK2R 2.27–2.28 {} öre; förändringarna slutar på {changes_closing} kr mot {} kr",
+                    y.ink2r_equity_ore,
+                    y.total_equity_kr()
+                )
+            }),
+        ));
+        out.push(check(
+            "Resultatdispositionen ryms i det fria egna kapitalet",
+            (self.dividend_kr > 0 && self.dividend_kr > self.free_equity_kr).then(|| {
+                format!(
+                    "utdelningen {} kr är större än fritt eget kapital {} kr",
+                    self.dividend_kr, self.free_equity_kr
+                )
+            }),
+        ));
+        if let Some(n) = self.asset_note {
+            let note_value: i64 = self
+                .notes
+                .iter()
+                .find(|x| x.number == n)
+                .map(|x| match &x.body {
+                    notes::NoteBody::Assets(rows) => rows.iter().map(|r| r.book_value()).sum(),
+                    notes::NoteBody::Text(_) => 0,
+                })
+                .unwrap_or(0);
+            let br = y.assets_kr[1];
+            out.push(check(
+                "Inventarieregistret stämmer med materiella anläggningstillgångar",
+                (note_value.abs_diff(br) > 1)
+                    .then(|| format!("noten ger {note_value} kr, balansräkningen {br} kr")),
+            ));
+        }
+        if let Some(prior) = self.prior() {
+            let (now, then) = (y.net_sales_kr(), prior.net_sales_kr());
+            let big_change = then != 0 && (now - then).abs() * 100 > then.abs() * 30;
+            out.push(check(
+                "Flerårsöversikten kommenterar en nettoomsättning som varierar mer än 30 procent",
+                (big_change && self.input.text.multi_year_comment.is_none())
+                    .then(|| format!("från {then} kr till {now} kr utan kommentar (K2 punkt 5.5)")),
+            ));
+        }
+        out.push(check(
+            "Motiverat yttrande när utdelning föreslås",
+            (self.dividend_kr > 0 && self.input.text.dividend_statement.is_none())
+                .then(|| "utdelning föreslås utan yttrande enligt ABL 18 kap. 4 §".to_string()),
+        ));
+        out
+    }
+
+    /// Upplysningar från kontokopplingen som granskaren bör se, men som inte
+    /// stoppar årsredovisningen.
+    pub fn warnings(&self) -> &[String] {
+        &self.current().warnings
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::testdata::{input, year};
+
+    #[test]
+    fn the_first_year_adds_up() {
+        let y = year();
+        // Försäljning 200 000 − programvara 30 000,49 − avskrivning 8 000.
+        assert_eq!(y.result_ore, 16_199_951);
+        assert_eq!(y.result_kr(), 162_000);
+        assert_eq!(y.net_sales_kr(), 200_000);
+        assert_eq!(y.income_kr[6], -30_000, "övriga externa kostnader");
+        assert_eq!(y.income_kr[8], -8_000, "avskrivningar");
+        assert_eq!(y.total_assets_kr(), y.total_equity_and_liabilities_kr());
+        assert_eq!(y.assets_kr[1], 28_000, "materiella anläggningstillgångar");
+        assert_eq!(y.equity_kr[0], 25_000, "aktiekapital");
+        assert_eq!(y.equity_kr[equity::YEAR_RESULT], 162_000);
+        assert_eq!(y.solidity_percent(), Some(85));
+
+        let r = AnnualReport::build(input());
+        assert!(r.is_ok(), "{:?}", r.checks);
+        assert_eq!(r.free_equity_kr, 162_000);
+        assert_eq!(r.carried_forward_kr, 162_000);
+        assert_eq!(r.asset_note, Some(3));
+        let changes: Vec<(&str, i64, i64, i64)> = r
+            .equity_changes
+            .iter()
+            .map(|c| (c.post, c.opening, c.other, c.closing))
+            .collect();
+        assert_eq!(
+            changes,
+            vec![
+                ("Aktiekapital", 0, 25_000, 25_000),
+                ("Årets resultat", 0, 0, 162_000)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_checks_catch_a_dividend_that_does_not_fit() {
+        let mut i = input();
+        i.text.dividend_kr = 200_000;
+        let r = AnnualReport::build(i);
+        assert!(!r.is_ok());
+        let failed: Vec<&str> = r
+            .checks
+            .iter()
+            .filter(|c| c.problem.is_some())
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(
+            failed,
+            vec![
+                "Resultatdispositionen ryms i det fria egna kapitalet",
+                "Motiverat yttrande när utdelning föreslås"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_page_has_every_part_and_escapes_text() {
+        let r = AnnualReport::build(input());
+        let html = crate::html::page(&r);
+        for needle in [
+            "<h1>Årsredovisning för Exempelbolaget &lt;AB&gt;</h1>",
+            "<h2>Förvaltningsberättelse</h2>",
+            "Bolaget har sitt säte i Exempelstad.",
+            "Räkenskapsåret är bolagets första och omfattar perioden 2026-04-27 – 2026-12-31.",
+            "<h3>Flerårsöversikt</h3>",
+            "<h3>Förändringar i eget kapital</h3>",
+            "<h3>Resultatdisposition</h3>",
+            "<h2>Resultaträkning</h2>",
+            "Rörelseresultat",
+            "<h2>Balansräkning</h2>",
+            "SUMMA TILLGÅNGAR",
+            "<h3>Not 1 Redovisningsprinciper</h3>",
+            "Inventarier, verktyg och installationer (1220) skrivs av linjärt över 3 år.",
+            "<h3>Not 2 Medelantal anställda</h3>",
+            "<h3>Not 3 Materiella anläggningstillgångar</h3>",
+            "<h2>Underskrifter</h2>",
+            "Kim Exempel<br>Styrelseledamot",
+            "162\u{a0}000",
+            "\u{2212}30\u{a0}000",
+        ] {
+            assert!(html.contains(needle), "saknar {needle:?}");
+        }
+        assert!(
+            !html.contains("Fastställelseintyg"),
+            "utan stämma inget intyg"
+        );
+        assert!(
+            !html.contains("Finansiella poster"),
+            "tomma grupper utelämnas (K2 punkt 3.5)"
+        );
+        assert!(!html.contains("class=\"utkast\""));
+        assert!(!html.contains("<script"));
+    }
+
+    #[test]
+    fn the_adoption_certificate_follows_the_meeting() {
+        let mut i = input();
+        i.text.adoption = Some(crate::text::Adoption {
+            meeting: crate::testdata::d(2027, 5, 20),
+            decision: None,
+            certifier: crate::text::Signer {
+                name: "Kim Exempel".into(),
+                role: "Styrelseledamot".into(),
+            },
+            date: None,
+        });
+        let html = crate::html::page(&AnnualReport::build(i));
+        assert!(html.contains(
+            "har fastställts på årsstämma den 2027-05-20. Årsstämman beslutade att godkänna \
+             styrelsens förslag till resultatdisposition."
+        ));
+    }
+}

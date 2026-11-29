@@ -13,9 +13,11 @@
 //! - [`disposal`] – försäljning och utrangering av ett inventarium.
 //! - [`tax`] – bolagsskatten ur deklarationens överskott.
 //! - [`input`] – deklarationens indata ur lagret.
+//! - [`annual`] – årsredovisningens indata ur lagret.
 //! - [`proposal`] – det gemensamma för förslagen.
 
 pub mod accrual;
+pub mod annual;
 pub mod depreciation;
 pub mod disposal;
 pub mod input;

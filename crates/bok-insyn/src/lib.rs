@@ -4,7 +4,8 @@
 //! något: översikt med kontrollens resultat, grundbok, verifikationer med
 //! underlag, signatur och historik, huvudbok, saldobalans, årsbokslut med
 //! resultat- och balansräkning, moms, bankavstämning, inventarieregistret,
-//! utkastet till inkomstdeklaration 2, underlag, behandlingshistorik och
+//! utkastet till inkomstdeklaration 2, årsredovisningen enligt K2, underlag,
+//! behandlingshistorik och
 //! systemdokumentation.
 //!
 //! Samma sidor används på två sätt:
@@ -25,6 +26,7 @@ use bok_archive::Archive;
 use bok_store::bok_core::VoucherRef;
 use bok_store::{AttachmentRow, Company, EventRow, FiscalYear, Store, VerifyReport};
 
+mod annual_report_page;
 mod assets_page;
 mod declaration_page;
 pub mod html;
@@ -473,6 +475,9 @@ impl<'a> Insyn<'a> {
                     "bank.html" => File::html(pages::bank(self, year)?),
                     "inventarier.html" => File::html(assets_page::assets(self, year)?),
                     "deklaration.html" => File::html(declaration_page::declaration(self, year)?),
+                    "arsredovisning.html" => {
+                        File::html(annual_report_page::annual_report(self, year)?)
+                    }
                     other => {
                         let Some(reference) = other
                             .strip_prefix("v-")
@@ -566,6 +571,7 @@ impl<'a> Insyn<'a> {
                 "bank.html",
                 "inventarier.html",
                 "deklaration.html",
+                "arsredovisning.html",
             ] {
                 out.push(format!("{dir}/{page}"));
             }

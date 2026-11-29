@@ -638,6 +638,113 @@ fn insyn_links_per_person() {
 }
 
 #[test]
+fn annual_report_through_the_command_line() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    // Ett fast år: fältförteckningen för INK2R finns för perioder som slutar 2026-12-31.
+    std::fs::create_dir_all(env.path("data")).unwrap();
+    env.ok(&[
+        "init",
+        "--security",
+        "mjukvara",
+        "--company",
+        "Testbolaget AB",
+        "--orgnr",
+        "559999-9991",
+        "--year",
+        "2026-04-27:2026-12-31",
+    ]);
+    let chart = env.path("konton.txt");
+    std::fs::write(
+        &chart,
+        "1930;Företagskonto\n2081;Aktiekapital\n2099;Årets resultat\n2611;Utgående moms 25 %\n\
+         3001;Försäljning\n5420;Programvaror\n",
+    )
+    .unwrap();
+    env.ok(&["konto", "importera", chart.to_str().unwrap()]);
+    for (date, text, lines) in [
+        (
+            "2026-04-27",
+            "Aktiekapital",
+            ["1930=25000", "2081=-25000", ""],
+        ),
+        (
+            "2026-09-01",
+            "Konsultuppdrag",
+            ["1930=12500", "3001=-10000", "2611=-2500"],
+        ),
+        (
+            "2026-09-15",
+            "Programvara",
+            ["5420=3000,49", "1930=-3000,49", ""],
+        ),
+    ] {
+        let mut args = vec!["foresla", "--date", date, "--text", text];
+        for l in lines.iter().filter(|l| !l.is_empty()) {
+            args.extend(["--line", l]);
+        }
+        args.push("--approve");
+        env.ok(&args);
+    }
+    let err = env.fails(&["arsredovisning", "kontroll", "--year", "2026"]);
+    assert!(err.contains("texter för 2026 saknas"), "{err}");
+    let text = env.path("texter.json");
+    std::fs::write(
+        &text,
+        include_str!("../../../docs/arsredovisning-exempel.json"),
+    )
+    .unwrap();
+    let out = env.ok(&[
+        "arsredovisning",
+        "text",
+        text.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(out.contains("texter för 2026 är inlagda"), "{out}");
+    let checks = env.ok(&["arsredovisning", "kontroll", "--year", "2026"]);
+    assert!(
+        checks.contains("OK   Balansräkningen balanserar"),
+        "{checks}"
+    );
+    assert!(!checks.contains("FEL"), "{checks}");
+
+    let page = env.path("arsredovisning-2026.html");
+    let out = env.ok(&[
+        "arsredovisning",
+        "skriv",
+        page.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(out.contains("Skriv ut den till PDF"), "{out}");
+    let html = std::fs::read_to_string(&page).unwrap();
+    for needle in [
+        "<h1>Årsredovisning för Testbolaget AB</h1>",
+        "Räkenskapsåret är bolagets första och omfattar perioden 2026-04-27 – 2026-12-31.",
+        "Nettoomsättning",
+        "SUMMA EGET KAPITAL OCH SKULDER",
+        "Kim Exempel",
+    ] {
+        assert!(html.contains(needle), "saknar {needle:?}");
+    }
+    // Resultatet 10 000 − 3 000,49 blir 7 000 kr i hela kronor.
+    assert!(html.contains("7\u{a0}000"), "årets resultat i hela kronor");
+    let err = env.fails(&[
+        "arsredovisning",
+        "skriv",
+        page.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(err.contains("finns redan"), "{err}");
+    let history = env.ok(&["historik"]);
+    assert!(history.contains("arsredovisning.text.satt") && history.contains("export.skapad"));
+}
+
+#[test]
 fn closing_proposals_through_the_command_line() {
     let Some(env) = Env::new() else {
         eprintln!("ssh-keygen saknas; hoppar över testet");

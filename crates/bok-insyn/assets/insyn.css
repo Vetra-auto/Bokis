@@ -244,3 +244,18 @@ dl.kommandon dd { margin-bottom: .5rem; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto; }
 }
+
+/* Årsredovisningen (bok-arsredovisning), avgränsad under .arsredovisning */
+.arsredovisning { font-family: Georgia, "Times New Roman", serif; max-width: 46rem; }
+.arsredovisning table { border-collapse: collapse; width: 100%; margin: .4rem 0 1rem; }
+.arsredovisning td, .arsredovisning th { padding: .15rem .4rem; vertical-align: top; }
+.arsredovisning th { text-align: left; font-weight: normal; font-style: italic; }
+.arsredovisning td.b, .arsredovisning th.b { text-align: right; white-space: nowrap; width: 8.5rem; }
+.arsredovisning td.n { width: 3rem; text-align: center; }
+.arsredovisning tr.rubrik td { font-weight: bold; padding-top: .7rem; }
+.arsredovisning tr.summa td { border-top: 1px solid #555; }
+.arsredovisning tr.total td { font-weight: bold; border-top: 1px solid #111; }
+.arsredovisning tr.huvud td { font-weight: bold; font-size: 1.05rem; padding-top: 1rem; }
+.arsredovisning .utkast { border: 2px solid #b00; color: #b00; padding: .5rem .8rem; margin: 1rem 0; }
+.arsredovisning .forsatt { margin: 1rem 0 2rem; }
+.arsredovisning .underskrift { display: inline-block; width: 45%; margin: 2.5rem 4% 0 0; border-top: 1px solid #111; padding-top: .2rem; }

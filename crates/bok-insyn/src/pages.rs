@@ -127,6 +127,7 @@ fn action_label(action: &str) -> &str {
         "insyn.lank.aterkallad" => "Insynslänk återkallad",
         "insyn.inloggning" => "Inloggning i insynen",
         "arkivplan.satt" => "Arkivplan inlagd",
+        "arsredovisning.text.satt" => "Årsredovisningens texter inlagda",
         "klocka.godtagen" => "Tid bakåt godtagen",
         other => other,
     }

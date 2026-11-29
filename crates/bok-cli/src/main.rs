@@ -8,6 +8,7 @@
 //! Det finns medvetet inga kommandon som raderar, nollställer eller
 //! återställer en databas. `bok init` skapar bara nya filer.
 
+mod annual_report_cmd;
 mod archive;
 mod archive_plan_cmd;
 mod closing;
@@ -124,6 +125,9 @@ enum Command {
     /// Deklarationer ur bokföringen: inkomstdeklaration 2 som SRU-filer.
     #[command(subcommand, visible_alias = "deklaration")]
     Declaration(declaration_cmd::DeclarationCmd),
+    /// Årsredovisningen enligt K2: styrelsens texter, HTML att skriva ut och kontrollerna.
+    #[command(subcommand, visible_alias = "arsredovisning")]
+    AnnualReport(annual_report_cmd::AnnualReportCmd),
     /// Stämmer av ett konto mot ett externt saldo, till exempel skattekontot 1630 mot Skatteverket.
     #[command(visible_alias = "avstam")]
     Reconcile {
@@ -586,6 +590,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Closing(cmd) => closing::closing(&ctx, cmd)?,
         Command::Inventory(cmd) => inventory_cmd::inventory(&ctx, cmd)?,
         Command::Declaration(cmd) => declaration_cmd::declaration(&ctx, cmd)?,
+        Command::AnnualReport(cmd) => annual_report_cmd::annual_report(&ctx, cmd)?,
         Command::Inspect(args) => insyn_cmd::insyn(&ctx, args)?,
         Command::YearArchive { target, year } => {
             year_archive::write(&ctx, year.as_deref(), &target)?

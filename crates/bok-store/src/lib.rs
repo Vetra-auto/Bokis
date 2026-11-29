@@ -37,6 +37,7 @@ pub use bok_inventarier;
 pub use error::StoreError;
 pub use guards::{APPEND_ONLY_TABLES, Guard};
 pub use model::*;
+pub use ops::annual_report::{ANNUAL_REPORT_TEXT_SET, AnnualReportText};
 pub use ops::archive_plan::{ARCHIVE_PLAN_SET, ArchivePlanRecord};
 pub use ops::assets::{ASSET_DISPOSED, ASSET_REGISTERED};
 pub use ops::insyn_access::{

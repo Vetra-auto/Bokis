@@ -3,7 +3,7 @@
 Kontrollerad 2026-11-15 mot lagtexterna på riksdagen.se, BFN:s vägledning Bokföring och
 Skatteverkets sidor. Bokslutet och inkomstdeklarationen kontrollerades 2026-11-16 mot
 inkomstskattelagen, årsredovisningslagen, BFN:s vägledning K2 och Skatteverkets SRU-format. Identitetsnumren, arkivplanen, motpartens adress och momsdeklarationens
-fält 07 och 37–38 kontrollerades 2026-11-22 mot lagen om identitetsbeteckning för juridiska personer,
+fält 07 och 37–38 kontrollerades 2026-11-22. Årsredovisningen kontrollerades 2026-11-29 mot årsredovisningslagen, K2 och BAS 2026 mot lagen om identitetsbeteckning för juridiska personer,
 folkbokföringslagen, lagen om samordningsnummer, bokföringslagen 7 kap., BFNAR 2013:2 (punkt 5.6,
 8.2, 8.3 och 9.2), mervärdesskattelagen och Skatteverkets "Fylla i momsdeklarationen". Lagar och belopp ändras: kontrollera igen minst en gång om året och när
 Skatteverket eller BFN ändrar något.
@@ -44,7 +44,13 @@ deklarationer och årsredovisning.
 | Bolagsskatt | IL 65 kap. 10 §, IL 1 kap. 7 § | 20,6 % av överskottet avrundat nedåt till helt tiotal kronor. `bok bokslut skatt` föreslår skatten (8910 mot 2512), eller skillnaden mot den bokförda. | Uppfyllt |
 | Kostnader som inte får dras av och skattefria intäkter | IL 9 kap. 2, 4, 8 och 9 §§, 16 kap. 2 §, 8 kap. 7 § | Läggs tillbaka i INK2S 4.3a och 4.3c, och skattefri ränta dras av i 4.5c, enligt kontokopplingen [`ink2s-bas.txt`](ink2s-bas.txt). Regeln `bolagsskatt` för agenten. | Uppfyllt för konton i kopplingen |
 | Inkomstdeklaration 2 som fil | Skatteverket, Teknisk information om filöverföring och fältförteckningarna för 2026P4 | `bok deklaration ink2` skriver `INFO.SRU` och `BLANKETTER.SRU` (ISO 8859-1, `INK2-2026P4`, `INK2R-2026P4`, `INK2S-2026P4`) och kontrollerar balans, resultat, fältkoder, datatyper och fält som utesluter varandra. Kontokopplingen följer BAS kopplingstabell ([`ink2r-bas.txt`](ink2r-bas.txt)). | Uppfyllt för 2026P4; uppgifter som inte syns i bokföringen anges för hand |
-| Årsredovisning | BFL 6 kap., årsredovisningslagen | Bokis gör bokslutsposterna och deklarationen. Årsredovisningen (K2-dokumentet och iXBRL till Bolagsverket) ingår inte än. | Ingår inte |
+| Årsredovisningens delar | ÅRL 2 kap. 1 § | `bok arsredovisning skriv` ger förvaltningsberättelse, resultaträkning, balansräkning och noter (kassaflödesanalys krävs bara av större företag). | Uppfyllt för mindre aktiebolag enligt K2 |
+| Uppställning av resultat- och balansräkning | ÅRL 3 kap. 3 § och 4 § femte stycket, bilaga 1 och 2; K2 punkt 3.5, 4.3–4.4, 4.6–4.8, 4.10–4.12 | Resultaträkningen kostnadsslagsindelad med K2:s rubriker och summeringsrader (4.4), kostnader med minustecken (4.3). Balansräkningen i förkortad form (4.8), eget kapital med aktiebolagets poster (4.12). Poster utan belopp utelämnas (3.5). Siffrorna ur INK2R-kopplingen och, för eget kapital, ur BAS-kontona 208x och 209x. Föregående år när det finns i bokföringen. | Uppfyllt; den fullständiga balansräkningen (4.7) går inte att ta fram ur INK2R |
+| Belopp i hela kronor | ÅRL 2 kap. 6 §, K2 punkt 3.8–3.9 | Hela kronor, avrundade via den löpande summan så att summorna och balansräkningen går jämnt ut; redovisningsvalutan anges i noten om principer. | Uppfyllt |
+| Förvaltningsberättelsen | ÅRL 6 kap. 1–2 §§, K2 punkt 4.9, 5.2, 5.5 och 5.8 | Verksamheten och sätet, väsentliga händelser (styrelsens text), flerårsöversikt med nettoomsättning, resultat efter finansiella poster och soliditet för upp till fyra år, förändringar i eget kapital och resultatdisposition av hela det fria egna kapitalet i hela kronor. Soliditeten räknar obeskattade reserver med 79,4 % (minus bolagsskatt 20,6 %); K2 anger inte procentsatsen. | Uppfyllt; texterna är styrelsens |
+| Noter | ÅRL 5 kap. 4, 8, 14, 15, 20 och 22 §§; K2 punkt 18.2–18.4, 18.9–18.10 | Redovisningsprinciper med avskrivningsgrund per tillgångskonto ur inventarieregistret, medelantal anställda, anläggningstillgångarnas anskaffningsvärden och avskrivningar, och ställda säkerheter, eventualförpliktelser och händelser efter räkenskapsårets slut när styrelsen anger dem. | Uppfyllt för noter som följer av bokföringen och texterna |
+| Underskrifter och datering | ÅRL 2 kap. 7 §, K2 punkt 3.11 (upphävd) och kommentaren | Samtliga företrädare ur texterna med ort och datum (tomt datum lämnar en rad att fylla i). | Uppfyllt; underskriften görs utanför Bokis |
+| Fastställelseintyg | ÅRL 8 kap. 3 § | Intyget med fastställelsedagen och stämmans beslut om vinsten eller förlusten när texterna anger stämman. | Uppfyllt; inlämningen till Bolagsverket ingår inte |
 | Personuppgifter i underlag | Dataskyddsförordningen (GDPR) | Allt lagras hos dig. En AI-agent i molnet ser de underlag den hämtar. | Ditt ansvar |
 
 Förkortningar: BFL = bokföringslagen (1999:1078), BFNAR 2013:2 = BFN:s allmänna råd med
@@ -99,7 +105,9 @@ for f in docs/regler/*.json; do bok regel lagg-till "$(basename "$f" .json)" --f
 - Den periodiska sammanställningen (fält 38 och försäljning till andra EU-länder) skrivs inte av
   Bokis. Kontonummer för vinstmarginal och trepartshandel finns inte i `momskoder-bas.txt`,
   eftersom BAS-planen inte ingår i repot; sätt momskoderna 07, 37 och 38 på dina egna konton.
-- Årsredovisningen (K2-dokumentet) och den digitala inlämningen till Bolagsverket.
+- Den digitala inlämningen av årsredovisningen till Bolagsverket (iXBRL).
+- Årsredovisningen tas bara fram för perioder där Skatteverkets fältförteckning för INK2R finns
+  (2026P4), eftersom posterna räknas via INK2R-kopplingen.
 - Fältförteckningen för INK2 finns bara för 2026P4. Ett räkenskapsår som slutar i en annan period
   kräver Skatteverkets förteckning för den perioden. BAS kopplingstabell anger "Konton i BAS 2023";
   stäm av konton som är nya i BAS 2026 mot din kontoplan.
@@ -137,11 +145,15 @@ for f in docs/regler/*.json; do bok regel lagg-till "$(basename "$f" .json)" --f
 - Skatteverket, Personnummer (kontrollsiffran "räknas ut maskinellt", metoden anges inte):
   <https://www.skatteverket.se/privat/folkbokforing/personnummerochsamordningsnummer.4.3810a01c150939e893f18c29.html>
 - BAS 2026: <https://www.bas.se/kontoplaner/>
-- Årsredovisningslagen (1995:1554):
+- Årsredovisningslagen (1995:1554), ändrad t.o.m. SFS 2026:780:
   <https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/arsredovisningslag-19951554_sfs-1995-1554/>
 - Förordning (2025:872) om prisbasbelopp för 2026: <https://data.riksdagen.se/dokument/sfs-2025-872.text>
-- BFN, vägledning Årsredovisning i mindre företag (K2, BFNAR 2016:10), uppdaterad 2026-10-29:
-  <https://www.bfn.se/wp-content/uploads/vl16-10-k2-kons2026.pdf>
+- BFN, vägledning Årsredovisning i mindre företag (K2, BFNAR 2016:10), för räkenskapsår som börjar
+  efter 2025-12-31, enligt K-regelverkssidan uppdaterad 2026-11-24 (den tidigare adressen
+  `vl16-10-k2-kons2026.pdf` ger 404):
+  <https://www.bfn.se/wp-content/uploads/vl16-10-k2-kons-2026.pdf>
+- BAS kontoplan 2026 (v 1.1), eget kapital 2080–2099:
+  <https://www.bas.se/wp-content/uploads/2026/04/BAS_kontoplan_2026_v2.pdf>
 - Skatteverket, Belopp och procent 2026:
   <https://skatteverket.se/foretag/skatterochavdrag/beloppochprocent/2026.106.1522bf3f19aea8075ba3294.html>
 - Skatteverket, Skatteregler för aktie- och handelsbolag (SKV 294 utg. 24):

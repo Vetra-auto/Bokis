@@ -82,13 +82,14 @@ pub(crate) enum Tab {
     Bank,
     Assets,
     Declaration,
+    AnnualReport,
     Attachments,
     History,
     SystemDoc,
     Export,
 }
 
-const YEAR_TABS: [(Tab, &str, &str); 8] = [
+const YEAR_TABS: [(Tab, &str, &str); 9] = [
     (Tab::Journal, "grundbok.html", "Grundbok"),
     (Tab::Ledger, "huvudbok.html", "Huvudbok"),
     (Tab::TrialBalance, "saldobalans.html", "Saldobalans"),
@@ -97,6 +98,7 @@ const YEAR_TABS: [(Tab, &str, &str); 8] = [
     (Tab::Bank, "bank.html", "Bank"),
     (Tab::Assets, "inventarier.html", "Inventarier"),
     (Tab::Declaration, "deklaration.html", "Deklaration"),
+    (Tab::AnnualReport, "arsredovisning.html", "Årsredovisning"),
 ];
 
 const COMMON_TABS: [(Tab, &str, &str); 4] = [

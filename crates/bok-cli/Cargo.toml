@@ -14,6 +14,7 @@ anyhow = "1"
 bok-core = { path = "../bok-core" }
 bok-archive = { path = "../bok-archive" }
 bok-backup = { path = "../bok-backup" }
+bok-arsredovisning = { path = "../bok-arsredovisning" }
 bok-bokslut = { path = "../bok-bokslut" }
 bok-deklaration = { path = "../bok-deklaration" }
 bok-sru = { path = "../bok-sru" }

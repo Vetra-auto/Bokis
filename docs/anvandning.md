@@ -245,6 +245,28 @@ avtal behöver inte periodiseras enligt K2 (5 000 kr för räkenskapsår som bö
 **Skatt.** Överskottet avrundas nedåt till helt tiotal kronor och skatten är 20,6 % av det. Är
 skatten redan bokförd föreslås bara skillnaden.
 
+## Årsredovisning enligt K2
+
+Årsredovisningen för ett mindre aktiebolag tas fram ur bokföringen: resultaträkningen enligt K2
+punkt 4.4, balansräkningen i förkortad form (punkt 4.8) med eget kapital per post, flerårsöversikt,
+förändringar i eget kapital, resultatdisposition och noter. Det som inte står i bokföringen skriver
+styrelsen själv i en JSON-fil (mall: [`arsredovisning-exempel.json`](arsredovisning-exempel.json)):
+säte, verksamheten, väsentliga händelser, medelantal anställda, föreslagen utdelning, eventuella
+ställda säkerheter och eventualförpliktelser, vem som skriver under och, efter stämman,
+fastställelseintyget.
+
+```bash
+bok arsredovisning text texter.json --year 2026       # läggs in i historiken; en ny fil blir en ny version
+bok arsredovisning kontroll --year 2026               # balansräkningen balanserar, resultatet och eget kapital går ihop
+bok arsredovisning skriv arsredovisning-2026.html --year 2026   # fristående HTML; skriv ut till PDF i webbläsaren
+```
+
+Gör bokslutsposterna först (avskrivningar, periodiseringar, skatt); årets resultat behöver inte
+vara bokfört mot eget kapital, det visas ändå som Årets resultat. Klarar årsredovisningen inte
+kontrollerna märks sidan som utkast. Insynen har en flik Årsredovisning per räkenskapsår.
+Underskrifterna görs på den utskrivna eller elektroniskt undertecknade årsredovisningen, utanför
+Bokis.
+
 ## Inkomstdeklaration 2 som SRU-filer
 
 `bok deklaration ink2` räknar fram INK2, INK2R och INK2S ur saldobalansen och skriver filerna för

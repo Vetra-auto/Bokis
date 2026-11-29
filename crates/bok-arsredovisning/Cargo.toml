@@ -1,0 +1,18 @@
+[package]
+name = "bok-arsredovisning"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Bokis: årsredovisning enligt K2 (BFNAR 2016:10) för ett mindre aktiebolag – förvaltningsberättelse, resultat- och balansräkning, noter och underskrifter som fristående HTML"
+
+[dependencies]
+bok-core = { path = "../bok-core" }
+bok-deklaration = { path = "../bok-deklaration" }
+bok-inventarier = { path = "../bok-inventarier" }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

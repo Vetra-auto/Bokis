@@ -294,6 +294,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bok-arsredovisning"
+version = "0.1.0"
+dependencies = [
+ "bok-core",
+ "bok-deklaration",
+ "bok-inventarier",
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "bok-backup"
 version = "0.1.0"
 dependencies = [
@@ -324,6 +337,7 @@ dependencies = [
 name = "bok-bokslut"
 version = "0.1.0"
 dependencies = [
+ "bok-arsredovisning",
  "bok-core",
  "bok-deklaration",
  "bok-inventarier",
@@ -339,6 +353,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bok-archive",
+ "bok-arsredovisning",
  "bok-backup",
  "bok-bank",
  "bok-bokslut",
@@ -418,6 +433,7 @@ name = "bok-insyn"
 version = "0.1.0"
 dependencies = [
  "bok-archive",
+ "bok-arsredovisning",
  "bok-bokslut",
  "bok-deklaration",
  "bok-mcp",

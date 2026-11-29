@@ -6,6 +6,7 @@ license = "MIT"
 description = "Bokis: bokslutsposter som förslag – avskrivningar ur inventarieregistret, avyttringar, periodiseringar och bolagsskatt – och deklarationens indata ur lagret"
 
 [dependencies]
+bok-arsredovisning = { path = "../bok-arsredovisning" }
 bok-core = { path = "../bok-core" }
 bok-deklaration = { path = "../bok-deklaration" }
 bok-inventarier = { path = "../bok-inventarier" }

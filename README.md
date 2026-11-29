@@ -97,7 +97,7 @@ Reglerna som agenten följer signerar du själv in. Grundreglerna, med lagrum oc
 | Avskrivning enligt plan och inventarier av mindre värde | ÅRL 4 kap. 4 §, K2 kap. 10, IL 18 kap. 4 § | Uppfyllt: inventarieregistret, förslag om årets avskrivningar |
 | Periodisering, med K2:s gräns 7 000 kr | ÅRL 2 kap. 4 §, K2 p. 2.4 | Uppfyllt: förslag med återföring |
 | Bolagsskatt och inkomstdeklaration 2 | IL 1 kap. 7 §, 65 kap. 10 §, Skatteverkets SRU-format | Uppfyllt: INK2, INK2R och INK2S som SRU-filer |
-| Årsredovisning | Årsredovisningslagen | Ingår inte än |
+| Årsredovisning för mindre aktiebolag | ÅRL 2, 3, 5, 6 och 8 kap., K2 (BFNAR 2016:10) | Uppfyllt: `bok arsredovisning skriv` som HTML att skriva ut; iXBRL till Bolagsverket ingår inte än |
 
 Hela kartläggningen med källor finns i [`docs/lagkontroll.md`](docs/lagkontroll.md). Bokis är ett
 verktyg: ansvaret för bokföringen ligger kvar hos företaget.

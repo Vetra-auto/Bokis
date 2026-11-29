@@ -1,0 +1,14 @@
+{
+  "sate": "Exempelstad",
+  "verksamhet": "Exempel AB utvecklar och säljer programvara för automatisering till små företag.",
+  "vasentliga_handelser": "Bolaget bildades och registrerades hos Bolagsverket under räkenskapsåret.",
+  "medelantal_anstallda": 0,
+  "utdelning_kr": 0,
+  "undertecknande": {
+    "ort": "Exempelstad",
+    "foretradare": [
+      {"namn": "Kim Exempel", "roll": "Styrelseledamot"}
+    ]
+  },
+  "ovriga_noter": []
+}

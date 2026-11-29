@@ -1,0 +1,18 @@
+# Eget kapital i ett aktiebolag enligt K2 (BFNAR 2016:10) punkt 4.12, med
+# kontonumren ur BAS 2026 (v 1.1, bas.se/kontoplaner), kontrollerade
+# 2026-11-29. POST;KONTON, där KONTON är kontonummer åtskilda med komma.
+# Ett konto i 2080–2099 med saldo som inte står här kan inte föras till
+# någon post i K2:s uppställning och stoppar årsredovisningen.
+#
+# Bundet eget kapital (BAS 208x, INK2R 2.27)
+Aktiekapital;2081
+Ej registrerat aktiekapital;2082
+Bunden överkursfond;2087
+Uppskrivningsfond;2085
+Reservfond;2086
+# Fritt eget kapital (BAS 209x, INK2R 2.28). Balanserat resultat är enligt
+# K2 punkt 4.12 tidigare års balanserade vinster och förluster samt
+# aktieägartillskott.
+Fri överkursfond;2097
+Balanserat resultat;2091,2093,2098
+Årets resultat;2099

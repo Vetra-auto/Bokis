@@ -948,3 +948,27 @@ fn the_archive_plan_shows_in_the_system_documentation() {
     assert!(doc.contains("bevaras till och med 2033-12-31"), "{doc}");
     assert!(doc.contains("BFNAR 2013:2 punkt 8.2"), "{doc}");
 }
+
+#[test]
+fn the_annual_report_has_a_tab() {
+    let mut f = fixture();
+    let year = f.store.fiscal_years().unwrap()[0];
+    let page = |f: &Fixture| {
+        let i = insyn(f, Mode::Export);
+        String::from_utf8(i.get("ar-2026/arsredovisning.html").unwrap().unwrap().body).unwrap()
+    };
+    let without = page(&f);
+    assert!(without.contains("<h1>Årsredovisning 2026</h1>"), "{without}");
+    assert!(without.contains("texter för 2026 saknas"), "{without}");
+    let text: serde_json::Value =
+        serde_json::from_str(include_str!("../../../docs/arsredovisning-exempel.json")).unwrap();
+    f.store
+        .set_annual_report_text(&Actor::human("granskare"), year.id, &text)
+        .unwrap();
+    let with = page(&f);
+    assert!(with.contains("<h2>Kontroller</h2>"), "{with}");
+    assert!(with.contains("<div class=\"arsredovisning\">"), "{with}");
+    // Bolagsnamnet med < och & går genom esc även här.
+    assert!(with.contains("Insynsbolaget &lt;AB&gt; &amp; Co"), "{with}");
+    assert!(with.contains("ar-2026/arsredovisning.html\""), "fliken finns");
+}
