@@ -3,7 +3,8 @@
 # provbokföring med en engångsnyckel (nivå mjukvara) och ett påhittat bolag:
 # verifikationer, inventarieregistret, agentens avskrivningsförslag genom
 # bok-mcp, periodisering med återföring, bolagsskatt, årets resultat,
-# INK2 som SRU-filer, insynen som export och en full verifiering.
+# INK2 som SRU-filer, Stripes saldohistorik som bankkonto, årsredovisningen
+# enligt K2, insynen som export och en full verifiering.
 #
 #   cargo build -p bok-cli -p bok-mcp
 #   scripts/e2e-bokslut-ink2.sh /tmp/bokis-bokslut     # katalogen får inte finnas
@@ -62,6 +63,7 @@ cat > "$WORK/konton.txt" <<'EOF'
 1220;Inventarier och verktyg
 1229;Ackumulerade avskrivningar på inventarier och verktyg
 1630;Avräkning för skatter och avgifter (skattekonto)
+1686;Fordringar för kontokort och kuponger
 1790;Övriga förutbetalda kostnader och upplupna intäkter
 1930;Företagskonto
 2081;Aktiekapital
@@ -74,6 +76,7 @@ cat > "$WORK/konton.txt" <<'EOF'
 5420;Programvaror
 6072;Representation, ej avdragsgill
 6310;Företagsförsäkringar
+6570;Bankkostnader
 7010;Löner till kollektivanställda
 7832;Avskrivningar på inventarier och verktyg
 8314;Skattefria ränteintäkter
@@ -96,6 +99,21 @@ echo "== 2. Årets verifikationer"
     --line 1930=-12000 --counterparty-name "Försäkringsbolaget AB" --orgnr 556000-0100 --approve | tail -1
 "$BOK" foresla --date 2026-11-25 --text "Lön november" --line 7010=20000 --line 1930=-20000 --approve | tail -1
 "$BOK" foresla --date 2026-12-01 --text "Intäktsränta skattekontot" --line 1630=100 --line 8314=-100 --approve | tail -1
+
+echo "== 2b. Stripes saldohistorik som bankkonto (1686), med påhittade id:n"
+cat > "$WORK/balance_history.csv" <<'EOF2'
+id,Type,Source,Amount,Fee,Net,Currency,Created (UTC),Available On (UTC),Description
+txn_exempel0002,payout,po_exempel0001,"-120,25","0,00","-120,25",sek,2026-11-20 06:00,2026-11-20 06:00,STRIPE PAYOUT
+txn_exempel0001,charge,ch_exempel0001,"125,00","4,75","120,25",sek,2026-11-11 23:45,2026-11-18 00:00,Prenumeration
+EOF2
+"$BOK" bank importera "$WORK/balance_history.csv" --csv-account Stripe --account 1686 | tail -3
+"$BOK" foresla --date 2026-11-11 --text "Prenumeration via Stripe" --line 1686=120,25 --line 6570=4,75 \
+    --line 3001=-100,00 --line 2611=-25,00 --counterparty-name "Kunden AB" --orgnr 556000-0100 --approve | tail -1
+"$BOK" foresla --date 2026-11-20 --text "Utbetalning från Stripe" --line 1930=120,25 --line 1686=-120,25 --approve | tail -1
+# Stripe-raderna är bankrad 1 (betalningen) och 2 (utbetalningen); verifikationerna A9 och A10.
+"$BOK" bank matcha 1 A9
+"$BOK" bank matcha 2 A10
+"$BOK" bank rader --all | tail -3
 
 echo "== 3. Inventarieregistret"
 "$BOK" inventarie lagg-till --name "Bärbar dator" --date 2026-05-12 --amount 36000 --life 36 --voucher A2
@@ -136,7 +154,15 @@ iconv -f ISO-8859-1 -t UTF-8 "$WORK/ink2/BLANKETTER.SRU"
 echo "-- befintliga filer skrivs inte över:"
 "$BOK" deklaration ink2 --year 2026 "$WORK/ink2" --postnr 12345 --postort Småstad 2>&1 | tail -1 || true
 
+echo "== 7b. Årsredovisningen enligt K2"
+"$BOK" arsredovisning text "$ROOT/docs/arsredovisning-exempel.json" --year 2026
+"$BOK" arsredovisning kontroll --year 2026
+"$BOK" arsredovisning skriv "$WORK/arsredovisning-2026.html" --year 2026 | tail -1
+grep -o "<h1>Årsredovisning för [^<]*</h1>" "$WORK/arsredovisning-2026.html"
+grep -c "<h2>" "$WORK/arsredovisning-2026.html"
+
 echo "== 8. Insynen som export, och verifiering"
 "$BOK" insyn export "$WORK/insyn" --year 2026 | tail -1
+grep -q "<div class=\"arsredovisning\">" "$WORK/insyn/ar-2026/arsredovisning.html" && echo "insynen har årsredovisningen"
 grep -o "Bolagsskatt</h2>[^<]*<p>[^<]*<strong>[^<]*" "$WORK/insyn/ar-2026/deklaration.html" || true
 "$BOK" verifiera | tail -3

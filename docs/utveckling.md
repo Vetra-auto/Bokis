@@ -38,7 +38,8 @@ agentens betalningsförslag, avstämning, stängd period, verifiering, kopia och
 
 `scripts/e2e-bokslut-ink2.sh <ny katalog>` provar bokslutet i en provbokföring: verifikationer,
 inventarieregistret, agentens avskrivningsförslag genom `bok-mcp`, periodisering med återföring,
-bolagsskatt, årets resultat, INK2 som SRU-filer, insynen och en full verifiering.
+bolagsskatt, årets resultat, INK2 som SRU-filer, Stripes saldohistorik som bankkonto med
+avstämning, årsredovisningen enligt K2 med kontrollerna, insynen och en full verifiering.
 
 `scripts/e2e-checklista.sh <ny katalog>` provar checklistan från 2026-11-17: organisationsnummer
 med fel kontrollsiffra stoppas, motpartens adress, vinstmarginal och trepartshandel i
