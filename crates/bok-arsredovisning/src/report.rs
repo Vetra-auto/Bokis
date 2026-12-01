@@ -227,7 +227,7 @@ impl AnnualReport {
                 .find(|x| x.number == n)
                 .map(|x| match &x.body {
                     notes::NoteBody::Assets(rows) => rows.iter().map(|r| r.book_value()).sum(),
-                    notes::NoteBody::Text(_) => 0,
+                    notes::NoteBody::Text(_) | notes::NoteBody::Employees(_) => 0,
                 })
                 .unwrap_or(0);
             let br = y.assets_kr[1];
@@ -343,7 +343,7 @@ mod tests {
             "<h3>Not 2 Medelantal anställda</h3>",
             "<h3>Not 3 Materiella anläggningstillgångar</h3>",
             "<h2>Underskrifter</h2>",
-            "Kim Exempel<br>Styrelseledamot",
+            "Kim Exempel<br/>Styrelseledamot",
             "162\u{a0}000",
             "\u{2212}30\u{a0}000",
         ] {
@@ -370,13 +370,20 @@ mod tests {
             certifier: crate::text::Signer {
                 name: "Kim Exempel".into(),
                 role: "Styrelseledamot".into(),
+                given_name: None,
+                family_name: None,
             },
             date: None,
         });
         let html = crate::html::page(&AnnualReport::build(i));
-        assert!(html.contains(
-            "har fastställts på årsstämma den 2027-05-20. Årsstämman beslutade att godkänna \
-             styrelsens förslag till resultatdisposition."
-        ));
+        assert!(
+            html.contains("har fastställts på årsstämma den 2027-05-20."),
+            "{html}"
+        );
+        assert!(
+            html.contains(
+                "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition."
+            )
+        );
     }
 }

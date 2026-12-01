@@ -1,15 +1,24 @@
 //! Årsredovisningen som HTML: en fristående sida som går att skriva ut till
-//! PDF, och samma innehåll som fragment för insynen.
+//! PDF, samma innehåll som fragment för insynen, och samma innehåll med
+//! inline-XBRL-taggar för Bolagsverket (se [`crate::ixbrl`]).
+//!
+//! Det finns en renderare. Varje belopp och varje text som har ett begrepp i
+//! taxonomin går genom en [`Tagger`]: i HTML-läge skrivs bara det synliga,
+//! i iXBRL-läge lindas samma synliga text in i `ix:nonFraction` eller
+//! `ix:nonNumeric`. HTML-versionen och iXBRL-versionen kan därför inte visa
+//! olika siffror eller texter.
 //!
 //! Sidan har inget JavaScript och inga externa resurser. All text från
 //! texterna och kontoplanen escapas. Varje del börjar på en ny sida vid
-//! utskrift.
+//! utskrift. Markeringen är välformad XML (till exempel `<br/>`), så att den
+//! också fungerar som XHTML.
 
 use std::fmt::Write as _;
 
 use chrono::{Datelike, NaiveDate};
 
 use crate::amounts::kr_text;
+use crate::concepts::{self, Concept};
 use crate::equity;
 use crate::figures::YearFigures;
 use crate::layout::{
@@ -19,7 +28,7 @@ use crate::layout::{
 use crate::notes::{NoteBody, paragraphs};
 use crate::report::AnnualReport;
 
-/// Escapar text för HTML.
+/// Escapar text för HTML och XML.
 pub fn esc(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -70,29 +79,146 @@ fn paras(text: &str) -> String {
         .collect()
 }
 
-/// En rad i en tabell med två belopp.
+/// Kontexten för år nummer `i` (0 är det aktuella): perioden.
+pub fn period_ctx(i: usize) -> String {
+    format!("period{i}")
+}
+
+/// Kontexten för år nummer `i`: balansdagen.
+pub fn balance_ctx(i: usize) -> String {
+    format!("balans{i}")
+}
+
+/// Kontexten för belopp vid årets ingång: föregående balansdag om året
+/// följer direkt på det, annars dagen före årets första dag (`ingang`).
+pub fn opening_ctx(r: &AnnualReport) -> String {
+    match r.prior() {
+        Some(p) if p.end.succ_opt() == Some(r.current().start) => balance_ctx(1),
+        _ => "ingang".into(),
+    }
+}
+
+/// Skriver det synliga, med iXBRL-taggar när `ixbrl` är sant.
+#[derive(Debug, Clone, Copy)]
+pub struct Tagger {
+    /// Taggar iXBRL eller skriver ren HTML.
+    pub ixbrl: bool,
+}
+
+/// Ett belopp i hela kronor med mellanslag mellan tusentalen, för
+/// `ixt:numspacecomma` (taggens innehåll; utanför taggen används hårt
+/// mellanslag).
+fn kr_plain(kr: u64) -> String {
+    let digits = kr.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
+impl Tagger {
+    /// Ett belopp i kronor. `displayed` är det som visas (kostnader
+    /// negativa); taggen får faktavärdet enligt begreppets saldotyp, med
+    /// `sign="-"` när det är negativt, och minustecknet står utanför taggen.
+    pub fn amount(self, displayed: i64, tag: Option<(Concept, &str)>) -> String {
+        let Some((c, ctx)) = tag.filter(|_| self.ixbrl) else {
+            return kr_text(displayed);
+        };
+        let fact = if c.negate { -displayed } else { displayed };
+        format!(
+            "{}<ix:nonFraction name=\"{}\" contextRef=\"{ctx}\" unitRef=\"SEK\" decimals=\"INF\" \
+             scale=\"0\" format=\"ixt:numspacecomma\"{}>{}</ix:nonFraction>",
+            if displayed < 0 { "\u{2212}" } else { "" },
+            c.name,
+            if fact < 0 { " sign=\"-\"" } else { "" },
+            kr_plain(displayed.unsigned_abs())
+        )
+    }
+
+    /// Ett heltal i procent (soliditet): faktavärdet är andelen (85 % = 0,85).
+    pub fn percent(self, percent: i64, name: &str, ctx: &str) -> String {
+        if !self.ixbrl {
+            return kr_text(percent);
+        }
+        format!(
+            "{}<ix:nonFraction name=\"{name}\" contextRef=\"{ctx}\" unitRef=\"procent\" \
+             decimals=\"INF\" scale=\"-2\" format=\"ixt:numcomma\"{}>{}</ix:nonFraction>",
+            if percent < 0 { "\u{2212}" } else { "" },
+            if percent < 0 { " sign=\"-\"" } else { "" },
+            percent.unsigned_abs()
+        )
+    }
+
+    /// Ett antal med decimalkomma, till exempel medelantalet anställda.
+    pub fn count(self, text: &str, name: &str, ctx: &str) -> String {
+        if !self.ixbrl {
+            return esc(text);
+        }
+        format!(
+            "<ix:nonFraction name=\"{name}\" contextRef=\"{ctx}\" unitRef=\"antal\" \
+             decimals=\"INF\" scale=\"0\" format=\"ixt:numcomma\">{}</ix:nonFraction>",
+            esc(text)
+        )
+    }
+
+    /// En text (redan escapad markering).
+    pub fn text(self, name: &str, ctx: &str, inner: &str) -> String {
+        if !self.ixbrl {
+            return inner.to_string();
+        }
+        format!("<ix:nonNumeric name=\"{name}\" contextRef=\"{ctx}\">{inner}</ix:nonNumeric>")
+    }
+
+    /// En text som är del av en tuple, med sin plats i tuplen.
+    pub fn member(self, name: &str, ctx: &str, order: u32, inner: &str) -> String {
+        if !self.ixbrl {
+            return inner.to_string();
+        }
+        format!(
+            "<ix:nonNumeric name=\"{name}\" contextRef=\"{ctx}\" order=\"{order}\">{inner}</ix:nonNumeric>"
+        )
+    }
+
+    /// Ett datum.
+    pub fn date(self, name: &str, ctx: &str, d: NaiveDate) -> String {
+        self.text(name, ctx, &d.to_string())
+    }
+
+    /// En tuple runt innehållet.
+    pub fn tuple(self, name: &str, inner: &str) -> String {
+        if !self.ixbrl {
+            return inner.to_string();
+        }
+        format!("<ix:tuple name=\"{name}\">{inner}</ix:tuple>")
+    }
+}
+
+/// En rad i en tabell med ett eller två belopp (redan skrivna).
 fn row(
     class: &str,
     title: &str,
     note: Option<u32>,
-    now: Option<i64>,
-    then: Option<Option<i64>>,
+    now: Option<String>,
+    then: Option<Option<String>>,
 ) -> String {
-    let cell = |v: Option<i64>| v.map(kr_text).unwrap_or_default();
     let mut s = format!(
         "<tr class=\"{class}\"><td>{}</td><td class=\"n\">{}</td><td class=\"b\">{}</td>",
         esc(title),
         note.map(|n| n.to_string()).unwrap_or_default(),
-        cell(now)
+        now.unwrap_or_default()
     );
     if let Some(t) = then {
-        let _ = write!(s, "<td class=\"b\">{}</td>", cell(t));
+        let _ = write!(s, "<td class=\"b\">{}</td>", t.unwrap_or_default());
     }
     s.push_str("</tr>\n");
     s
 }
 
-fn table_head(r: &AnnualReport, now: &str, then: Option<String>) -> String {
+fn table_head(now: &str, then: Option<String>) -> String {
     let mut s = format!(
         "<table><tr><th>Belopp i kr</th><th class=\"n\">Not</th><th class=\"b\">{}</th>",
         esc(now)
@@ -100,23 +226,22 @@ fn table_head(r: &AnnualReport, now: &str, then: Option<String>) -> String {
     if let Some(t) = then {
         let _ = write!(s, "<th class=\"b\">{}</th>", esc(&t));
     }
-    let _ = r;
     s.push_str("</tr>\n");
     s
 }
 
-fn income_statement(r: &AnnualReport, out: &mut String) {
+fn income_statement(r: &AnnualReport, t: Tagger, out: &mut String) {
     let y = r.current();
     let p = r.prior();
+    let (now_ctx, then_ctx) = (period_ctx(0), period_ctx(1));
+    let cell =
+        |v: i64, title: &str, ctx: &str| t.amount(v, concepts::income(title).map(|c| (c, ctx)));
     let _ = writeln!(out, "<section class=\"del\"><h2>Resultaträkning</h2>");
     out.push_str(&table_head(
-        r,
         &format!("{} – {}", y.start, y.end),
         p.map(|p| format!("{} – {}", p.start, p.end)),
     ));
     let mut i = 0;
-    let mut running_now = 0;
-    let mut running_then = 0;
     let shown: Vec<bool> = INCOME_STATEMENT
         .iter()
         .map(|g| {
@@ -127,19 +252,23 @@ fn income_statement(r: &AnnualReport, out: &mut String) {
                 .any(|k| y.income_ore[k] != 0 || p.is_some_and(|p| p.income_ore[k] != 0))
         })
         .collect();
-    let mut k = 0;
+    let (mut k, mut running_now, mut running_then) = (0, 0, 0);
     for (gi, g) in INCOME_STATEMENT.iter().enumerate() {
-        let mut sum_now = 0;
-        let mut sum_then = 0;
+        let (mut sum_now, mut sum_then) = (0, 0);
         if shown[gi] {
             out.push_str(&row("rubrik", g.heading, None, None, p.map(|_| None)));
         }
         for (title, _) in g.posts {
             let now = y.income_kr[k];
             let then = p.map(|p| p.income_kr[k]);
-            let visible = y.income_ore[k] != 0 || p.is_some_and(|p| p.income_ore[k] != 0);
-            if visible {
-                out.push_str(&row("", title, None, Some(now), then.map(Some)));
+            if y.income_ore[k] != 0 || p.is_some_and(|p| p.income_ore[k] != 0) {
+                out.push_str(&row(
+                    "",
+                    title,
+                    None,
+                    Some(cell(now, title, &now_ctx)),
+                    then.map(|v| Some(cell(v, title, &then_ctx))),
+                ));
             }
             sum_now += now;
             sum_then += then.unwrap_or(0);
@@ -152,14 +281,14 @@ fn income_statement(r: &AnnualReport, out: &mut String) {
                 "summa",
                 sum,
                 None,
-                Some(sum_now),
-                p.map(|_| Some(sum_then)),
+                Some(cell(sum_now, sum, &now_ctx)),
+                p.map(|_| Some(cell(sum_then, sum, &then_ctx))),
             ));
         }
         running_now += sum_now;
         running_then += sum_then;
-        if let Some(t) = g.total {
-            let visible = match t.show {
+        if let Some(total) = g.total {
+            let visible = match total.show {
                 Show::Always => true,
                 Show::WithGroup => shown[gi],
                 Show::WithNextGroup => shown.get(gi + 1).copied().unwrap_or(false),
@@ -167,10 +296,10 @@ fn income_statement(r: &AnnualReport, out: &mut String) {
             if visible {
                 out.push_str(&row(
                     "total",
-                    t.title,
+                    total.title,
                     None,
-                    Some(running_now),
-                    p.map(|_| Some(running_then)),
+                    Some(cell(running_now, total.title, &now_ctx)),
+                    p.map(|_| Some(cell(running_then, total.title, &then_ctx))),
                 ));
             }
         }
@@ -178,17 +307,28 @@ fn income_statement(r: &AnnualReport, out: &mut String) {
     out.push_str("</table></section>\n");
 }
 
-fn balance_sheet(r: &AnnualReport, out: &mut String) {
+fn balance_sheet(r: &AnnualReport, t: Tagger, out: &mut String) {
     let y = r.current();
     let p = r.prior();
+    let (now_ctx, then_ctx) = (balance_ctx(0), balance_ctx(1));
+    let cell =
+        |v: i64, title: &str, ctx: &str| t.amount(v, concepts::balance(title).map(|c| (c, ctx)));
+    let line = |class: &str, title: &str, note: Option<u32>, now: i64, then: Option<i64>| {
+        row(
+            class,
+            title,
+            note,
+            Some(cell(now, title, &now_ctx)),
+            p.map(|_| then.map(|v| cell(v, title, &then_ctx))),
+        )
+    };
     let _ = writeln!(out, "<section class=\"del\"><h2>Balansräkning</h2>");
     out.push_str(&table_head(
-        r,
         &y.end.to_string(),
         p.map(|p| p.end.to_string()),
     ));
     let then_none = p.map(|_| None);
-    out.push_str(&row("huvud", "TILLGÅNGAR", None, None, then_none));
+    out.push_str(&row("huvud", "TILLGÅNGAR", None, None, then_none.clone()));
     let mut k = 0;
     for g in &ASSETS {
         let range = k..k + g.posts.len();
@@ -202,37 +342,49 @@ fn balance_sheet(r: &AnnualReport, out: &mut String) {
             .collect();
         if visible.iter().any(|v| *v) {
             if let Some(h) = g.heading {
-                out.push_str(&row("rubrik", h, None, None, then_none));
+                out.push_str(&row("rubrik", h, None, None, then_none.clone()));
             }
             for (j, (title, _)) in g.posts.iter().enumerate() {
                 if visible[j] {
                     let note = (*title == TANGIBLE).then_some(r.asset_note).flatten();
-                    out.push_str(&row(
+                    out.push_str(&line(
                         "",
                         title,
                         note,
-                        Some(y.assets_kr[k + j]),
-                        p.map(|p| Some(p.assets_kr[k + j])),
+                        y.assets_kr[k + j],
+                        p.map(|p| p.assets_kr[k + j]),
                     ));
                 }
             }
             if let Some(sum) = g.sum {
                 let s_now: i64 = y.assets_kr[range.clone()].iter().sum();
-                let s_then = p.map(|p| Some(p.assets_kr[range.clone()].iter().sum()));
-                out.push_str(&row("summa", sum, None, Some(s_now), s_then));
+                let s_then = p.map(|p| p.assets_kr[range.clone()].iter().sum());
+                out.push_str(&line("summa", sum, None, s_now, s_then));
             }
         }
         k += g.posts.len();
     }
-    out.push_str(&row(
+    out.push_str(&line(
         "total",
         TOTAL_ASSETS,
         None,
-        Some(y.total_assets_kr()),
-        p.map(|p| Some(p.total_assets_kr())),
+        y.total_assets_kr(),
+        p.map(|p| p.total_assets_kr()),
     ));
-    out.push_str(&row("huvud", EQUITY_AND_LIABILITIES, None, None, then_none));
-    out.push_str(&row("rubrik", "Eget kapital", None, None, then_none));
+    out.push_str(&row(
+        "huvud",
+        EQUITY_AND_LIABILITIES,
+        None,
+        None,
+        then_none.clone(),
+    ));
+    out.push_str(&row(
+        "rubrik",
+        "Eget kapital",
+        None,
+        None,
+        then_none.clone(),
+    ));
     let names: Vec<&str> = equity::posts().collect();
     let split = equity::RESTRICTED.len();
     for (heading, sum, range) in [
@@ -243,67 +395,83 @@ fn balance_sheet(r: &AnnualReport, out: &mut String) {
             split..names.len(),
         ),
     ] {
-        out.push_str(&row("", heading, None, None, then_none));
+        out.push_str(&row("", heading, None, None, then_none.clone()));
         for i in range.clone() {
-            let visible = y.equity_ore[i] != 0
+            if y.equity_ore[i] != 0
                 || p.is_some_and(|p| p.equity_ore[i] != 0)
-                || i == equity::YEAR_RESULT;
-            if visible {
-                out.push_str(&row(
+                || i == equity::YEAR_RESULT
+            {
+                out.push_str(&line(
                     "",
                     names[i],
                     None,
-                    Some(y.equity_kr[i]),
-                    p.map(|p| Some(p.equity_kr[i])),
+                    y.equity_kr[i],
+                    p.map(|p| p.equity_kr[i]),
                 ));
             }
         }
-        out.push_str(&row(
+        out.push_str(&line(
             "summa",
             sum,
             None,
-            Some(y.equity_kr[range.clone()].iter().sum()),
-            p.map(|p| Some(p.equity_kr[range.clone()].iter().sum())),
+            y.equity_kr[range.clone()].iter().sum(),
+            p.map(|p| p.equity_kr[range.clone()].iter().sum()),
         ));
     }
-    out.push_str(&row(
+    out.push_str(&line(
         "summa",
         "Summa eget kapital",
         None,
-        Some(y.total_equity_kr()),
-        p.map(|p| Some(p.total_equity_kr())),
+        y.total_equity_kr(),
+        p.map(|p| p.total_equity_kr()),
     ));
     for (i, (title, _)) in LIABILITIES.iter().enumerate() {
         if y.liabilities_ore[i] != 0 || p.is_some_and(|p| p.liabilities_ore[i] != 0) {
-            out.push_str(&row(
+            out.push_str(&line(
                 "rubrik",
                 title,
                 None,
-                Some(y.liabilities_kr[i]),
-                p.map(|p| Some(p.liabilities_kr[i])),
+                y.liabilities_kr[i],
+                p.map(|p| p.liabilities_kr[i]),
             ));
         }
     }
-    out.push_str(&row(
+    out.push_str(&line(
         "total",
         TOTAL_EQUITY_AND_LIABILITIES,
         None,
-        Some(y.total_equity_and_liabilities_kr()),
-        p.map(|p| Some(p.total_equity_and_liabilities_kr())),
+        y.total_equity_and_liabilities_kr(),
+        p.map(|p| p.total_equity_and_liabilities_kr()),
     ));
     out.push_str("</table></section>\n");
 }
 
-fn management_report(r: &AnnualReport, out: &mut String) {
-    let t = &r.input.text;
+fn plain(name: &'static str) -> Concept {
+    Concept {
+        name,
+        negate: false,
+    }
+}
+
+fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
+    let text = &r.input.text;
     let y = r.current();
+    let p0 = period_ctx(0);
+    let b0 = balance_ctx(0);
     out.push_str("<section><h2>Förvaltningsberättelse</h2>\n<h3>Verksamheten</h3>\n");
     out.push_str("<h4>Allmänt om verksamheten</h4>\n");
-    out.push_str(&paras(&t.business));
+    out.push_str(&format!(
+        "<div>{}</div>\n",
+        t.text(
+            "se-gen-base:AllmantVerksamheten",
+            &p0,
+            &paras(&text.business)
+        )
+    ));
     let _ = writeln!(
         out,
         "<p>Bolaget har sitt säte i {}.</p>",
-        esc(t.seat.trim())
+        t.text("se-cd-base:ForetagetsSate", &p0, &esc(text.seat.trim()))
     );
     if r.input.first_year {
         let _ = writeln!(
@@ -312,9 +480,16 @@ fn management_report(r: &AnnualReport, out: &mut String) {
             y.start, y.end
         );
     }
-    if let Some(e) = &t.events {
+    if let Some(e) = &text.events {
         out.push_str("<h4>Väsentliga händelser under räkenskapsåret</h4>\n");
-        out.push_str(&paras(e));
+        out.push_str(&format!(
+            "<div>{}</div>\n",
+            t.text(
+                "se-gen-base:VasentligaHandelserRakenskapsaret",
+                &p0,
+                &paras(e)
+            )
+        ));
     }
 
     out.push_str("<h3>Flerårsöversikt</h3>\n<table><tr><th>Belopp i kr</th>");
@@ -323,53 +498,123 @@ fn management_report(r: &AnnualReport, out: &mut String) {
         let _ = write!(out, "<th class=\"b\">{}</th>", esc(&year_label(yr)));
     }
     out.push_str("</tr>\n");
-    let line = |out: &mut String, title: &str, f: &dyn Fn(&YearFigures) -> String| {
+    let line = |out: &mut String, title: &str, f: &dyn Fn(usize, &YearFigures) -> String| {
         let _ = write!(out, "<tr><td>{}</td>", esc(title));
-        for yr in years {
-            let _ = write!(out, "<td class=\"b\">{}</td>", f(yr));
+        for (i, yr) in years.iter().enumerate() {
+            let _ = write!(out, "<td class=\"b\">{}</td>", f(i, yr));
         }
         out.push_str("</tr>\n");
     };
-    line(out, "Nettoomsättning", &|y| kr_text(y.net_sales_kr()));
-    line(out, "Resultat efter finansiella poster", &|y| {
-        kr_text(y.result_after_financial_kr())
+    line(out, "Nettoomsättning", &|i, y| {
+        t.amount(
+            y.net_sales_kr(),
+            Some((plain("se-gen-base:Nettoomsattning"), &period_ctx(i))),
+        )
     });
-    line(out, "Soliditet (%)", &|y| {
+    line(out, "Resultat efter finansiella poster", &|i, y| {
+        t.amount(
+            y.result_after_financial_kr(),
+            Some((
+                plain("se-gen-base:ResultatEfterFinansiellaPoster"),
+                &period_ctx(i),
+            )),
+        )
+    });
+    line(out, "Soliditet (%)", &|i, y| {
         y.solidity_percent()
-            .map(kr_text)
+            .map(|s| t.percent(s, "se-gen-base:Soliditet", &balance_ctx(i)))
             .unwrap_or_else(|| "–".into())
     });
     out.push_str(
         "</table>\n<p>Soliditet: justerat eget kapital (eget kapital och 79,4 % av \
         obeskattade reserver) i procent av balansomslutningen.</p>\n",
     );
-    if let Some(c) = &t.multi_year_comment {
-        out.push_str(&paras(c));
+    if let Some(c) = &text.multi_year_comment {
+        out.push_str(&format!(
+            "<div>{}</div>\n",
+            t.text("se-gen-base:KommentarFlerarsoversikt", &p0, &paras(c))
+        ));
     }
 
     if !r.equity_changes.is_empty() {
+        let opening = opening_ctx(r);
         out.push_str("<h3>Förändringar i eget kapital</h3>\n<table><tr><th>Belopp i kr</th>");
         for c in &r.equity_changes {
             let _ = write!(out, "<th class=\"b\">{}</th>", esc(c.post));
         }
         out.push_str("<th class=\"b\">Totalt</th></tr>\n");
-        type Pick = fn(&crate::report::EquityChange) -> i64;
-        let rows: [(&str, Pick, &str); 4] = [
-            ("Belopp vid årets ingång", |c| c.opening, ""),
-            ("Övriga förändringar under året", |c| c.other, ""),
-            ("Årets resultat", |c| c.result, ""),
-            ("Belopp vid årets utgång", |c| c.closing, "summa"),
-        ];
-        for (title, f, class) in rows {
+        let total = |f: fn(&crate::report::EquityChange) -> i64| -> i64 {
+            r.equity_changes.iter().map(f).sum()
+        };
+        let mut tr = |title: &str, class: &str, cells: Vec<String>, last: String| {
             let _ = write!(out, "<tr class=\"{class}\"><td>{}</td>", esc(title));
-            let mut total = 0;
-            for c in &r.equity_changes {
-                let v = f(c);
-                total += v;
-                let _ = write!(out, "<td class=\"b\">{}</td>", kr_text(v));
+            for c in cells {
+                let _ = write!(out, "<td class=\"b\">{c}</td>");
             }
-            let _ = writeln!(out, "<td class=\"b\">{}</td></tr>", kr_text(total));
-        }
+            let _ = writeln!(out, "<td class=\"b\">{last}</td></tr>");
+        };
+        let post_concept = |post: &str| concepts::balance(post);
+        tr(
+            "Belopp vid årets ingång",
+            "",
+            r.equity_changes
+                .iter()
+                .map(|c| {
+                    t.amount(
+                        c.opening,
+                        post_concept(c.post).map(|k| (k, opening.as_str())),
+                    )
+                })
+                .collect(),
+            t.amount(
+                total(|c| c.opening),
+                Some((plain("se-gen-base:EgetKapital"), &opening)),
+            ),
+        );
+        tr(
+            "Övriga förändringar under året",
+            "",
+            r.equity_changes
+                .iter()
+                .map(|c| t.amount(c.other, None))
+                .collect(),
+            t.amount(total(|c| c.other), None),
+        );
+        tr(
+            "Årets resultat",
+            "",
+            r.equity_changes
+                .iter()
+                .map(|c| {
+                    let tag = (c.post == "Årets resultat").then(|| {
+                        (
+                            plain("se-gen-base:ForandringEgetKapitalAretsResultatAretsResultat"),
+                            p0.as_str(),
+                        )
+                    });
+                    t.amount(c.result, tag)
+                })
+                .collect(),
+            t.amount(
+                total(|c| c.result),
+                Some((
+                    plain("se-gen-base:ForandringEgetKapitalTotaltAretsResultat"),
+                    &p0,
+                )),
+            ),
+        );
+        tr(
+            "Belopp vid årets utgång",
+            "summa",
+            r.equity_changes
+                .iter()
+                .map(|c| t.amount(c.closing, post_concept(c.post).map(|k| (k, b0.as_str()))))
+                .collect(),
+            t.amount(
+                total(|c| c.closing),
+                Some((plain("se-gen-base:EgetKapital"), &b0)),
+            ),
+        );
         out.push_str("</table>\n<p>Övriga förändringar är till exempel aktiekapital vid bildandet, \
             nyemission, aktieägartillskott, utdelning och föregående års resultatdisposition.</p>\n");
     }
@@ -386,32 +631,54 @@ fn management_report(r: &AnnualReport, out: &mut String) {
                 out,
                 "<tr><td>{}</td><td class=\"b\">{}</td></tr>",
                 esc(name),
-                kr_text(*kr)
+                t.amount(*kr, concepts::balance(name).map(|c| (c, b0.as_str())))
             );
         }
     }
     let _ = writeln!(
         out,
         "<tr class=\"summa\"><td>Summa</td><td class=\"b\">{}</td></tr></table>",
-        kr_text(r.free_equity_kr)
+        t.amount(
+            r.free_equity_kr,
+            Some((plain("se-gen-base:FrittEgetKapital"), &b0))
+        )
     );
     out.push_str("<p>Styrelsen föreslår att medlen disponeras så att</p>\n<table>\n");
     if r.dividend_kr > 0 {
         let _ = writeln!(
             out,
             "<tr><td>till aktieägarna utdelas</td><td class=\"b\">{}</td></tr>",
-            kr_text(r.dividend_kr)
+            t.amount(
+                r.dividend_kr,
+                Some((plain("se-gen-base:ForslagDispositionUtdelning"), &b0))
+            )
         );
     }
     let _ = writeln!(
         out,
         "<tr><td>i ny räkning balanseras</td><td class=\"b\">{}</td></tr>\n\
          <tr class=\"summa\"><td>Summa</td><td class=\"b\">{}</td></tr></table>",
-        kr_text(r.carried_forward_kr),
-        kr_text(r.free_equity_kr)
+        t.amount(
+            r.carried_forward_kr,
+            Some((
+                plain("se-gen-base:ForslagDispositionBalanserasINyRakning"),
+                &b0
+            ))
+        ),
+        t.amount(
+            r.free_equity_kr,
+            Some((plain("se-gen-base:ForslagDisposition"), &b0))
+        )
     );
-    if let Some(s) = &t.dividend_statement {
-        out.push_str(&paras(s));
+    if let Some(s) = &text.dividend_statement {
+        out.push_str(&format!(
+            "<div>{}</div>\n",
+            t.text(
+                "se-gen-base:StyrelsensYttrandeVinstutdelning",
+                &p0,
+                &paras(s)
+            )
+        ));
     }
     out.push_str(
         "<p>Bolagets resultat och ställning i övrigt framgår av följande resultat- och \
@@ -419,18 +686,76 @@ fn management_report(r: &AnnualReport, out: &mut String) {
     );
 }
 
-fn notes(r: &AnnualReport, out: &mut String) {
+/// Begreppen i anläggningsnoten för inventarier, verktyg och installationer.
+const EQUIPMENT: [(&str, &str); 9] = [
+    (
+        "Ingående anskaffningsvärden",
+        "se-gen-base:InventarierVerktygInstallationerAnskaffningsvarden",
+    ),
+    (
+        "Inköp",
+        "se-gen-base:InventarierVerktygInstallationerForandringAnskaffningsvardenInkop",
+    ),
+    (
+        "Avyttringar och utrangeringar",
+        "se-gen-base:InventarierVerktygInstallationerForandringAnskaffningsvardenForsaljningarUtrangeringar",
+    ),
+    (
+        "Utgående anskaffningsvärden",
+        "se-gen-base:InventarierVerktygInstallationerAnskaffningsvarden",
+    ),
+    (
+        "Ingående avskrivningar",
+        "se-gen-base:InventarierVerktygInstallationerAvskrivningar",
+    ),
+    (
+        "Återförda avskrivningar på avyttringar och utrangeringar",
+        "se-gen-base:InventarierVerktygInstallationerForandringAvskrivningarAterfordaAvskrivningarForsaljningarRespUtrangeringar",
+    ),
+    (
+        "Årets avskrivningar",
+        "se-gen-base:InventarierVerktygInstallationerForandringAvskrivningarAretsAvskrivningar",
+    ),
+    (
+        "Utgående avskrivningar",
+        "se-gen-base:InventarierVerktygInstallationerAvskrivningar",
+    ),
+    (
+        "Redovisat värde",
+        "se-gen-base:InventarierVerktygInstallationer",
+    ),
+];
+
+fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
+    let p0 = period_ctx(0);
+    let b0 = balance_ctx(0);
+    let opening = opening_ctx(r);
     out.push_str("<section class=\"del\"><h2>Noter</h2>\n");
     for n in &r.notes {
         let _ = writeln!(out, "<h3>Not {} {}</h3>", n.number, esc(&n.title));
         match &n.body {
             NoteBody::Text(ps) => {
-                for p in ps {
-                    let _ = writeln!(out, "<p>{}</p>", esc(p));
+                let inner: String = ps.iter().map(|p| format!("<p>{}</p>\n", esc(p))).collect();
+                if n.title == "Redovisningsprinciper" {
+                    let _ = writeln!(
+                        out,
+                        "<div>{}</div>",
+                        t.text("se-gen-base:RedovisningsVarderingsprinciper", &p0, &inner)
+                    );
+                } else {
+                    out.push_str(&inner);
                 }
+            }
+            NoteBody::Employees(count) => {
+                let _ = writeln!(
+                    out,
+                    "<p>Medelantalet anställda under räkenskapsåret har varit {}.</p>",
+                    t.count(count, "se-gen-base:MedelantaletAnstallda", &p0)
+                );
             }
             NoteBody::Assets(rows) => {
                 for a in rows {
+                    let tagged = concepts::is_equipment_account(i64::from(a.account));
                     let _ = writeln!(
                         out,
                         "<h4>{} ({})</h4>\n<table><tr><th>Belopp i kr</th><th class=\"b\">{}</th></tr>",
@@ -438,26 +763,26 @@ fn notes(r: &AnnualReport, out: &mut String) {
                         a.account,
                         r.current().end
                     );
-                    for (class, title, v) in [
-                        ("", "Ingående anskaffningsvärden", a.opening_cost),
-                        ("", "Inköp", a.purchases),
-                        ("", "Avyttringar och utrangeringar", -a.disposals),
-                        ("summa", "Utgående anskaffningsvärden", a.closing_cost()),
-                        ("", "Ingående avskrivningar", a.opening_depreciation),
-                        (
-                            "",
-                            "Återförda avskrivningar på avyttringar och utrangeringar",
-                            a.disposed_depreciation,
-                        ),
-                        ("", "Årets avskrivningar", a.year_depreciation),
-                        ("summa", "Utgående avskrivningar", a.closing_depreciation()),
-                        ("total", "Redovisat värde", a.book_value()),
-                    ] {
+                    // Anskaffningsvärdena är debetbegrepp, avskrivningarna
+                    // kreditbegrepp som visas negativa: deras faktavärden vänds.
+                    let values = [
+                        ("", a.opening_cost, false, opening.as_str()),
+                        ("", a.purchases, false, p0.as_str()),
+                        ("", -a.disposals, false, p0.as_str()),
+                        ("summa", a.closing_cost(), false, b0.as_str()),
+                        ("", a.opening_depreciation, true, opening.as_str()),
+                        ("", a.disposed_depreciation, true, p0.as_str()),
+                        ("", a.year_depreciation, true, p0.as_str()),
+                        ("summa", a.closing_depreciation(), true, b0.as_str()),
+                        ("total", a.book_value(), false, b0.as_str()),
+                    ];
+                    for ((title, name), (class, v, negate, ctx)) in EQUIPMENT.iter().zip(values) {
+                        let tag = tagged.then_some((Concept { name, negate }, ctx));
                         let _ = writeln!(
                             out,
                             "<tr class=\"{class}\"><td>{}</td><td class=\"b\">{}</td></tr>",
                             esc(title),
-                            kr_text(v)
+                            t.amount(v, tag)
                         );
                     }
                     out.push_str("</table>\n");
@@ -468,48 +793,134 @@ fn notes(r: &AnnualReport, out: &mut String) {
     out.push_str("</section>\n");
 }
 
-fn signatures(r: &AnnualReport, out: &mut String) {
+fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
     let s = &r.input.text.signing;
+    let p0 = period_ctx(0);
+    let date = match s.date {
+        Some(d) => t.date("se-gen-base:UndertecknandeArsredovisningDatum", &p0, d),
+        None => date_or_blank(None),
+    };
     let _ = writeln!(
         out,
-        "<section><h2>Underskrifter</h2>\n<p>{} den {}</p>",
-        esc(s.place.trim()),
-        date_or_blank(s.date)
+        "<section><h2>Underskrifter</h2>\n<p>{} den {date}</p>",
+        esc(s.place.trim())
     );
     for p in &s.signers {
+        let (given, family) = p
+            .split_name()
+            .unwrap_or_else(|| (p.name.clone(), String::new()));
+        let inner = format!(
+            "{} {}<br/>{}",
+            t.member(
+                "se-gen-base:UnderskriftHandlingTilltalsnamn",
+                &p0,
+                1,
+                &esc(&given)
+            ),
+            t.member(
+                "se-gen-base:UnderskriftHandlingEfternamn",
+                &p0,
+                2,
+                &esc(&family)
+            ),
+            t.member("se-gen-base:UnderskriftHandlingRoll", &p0, 3, &esc(&p.role))
+        );
         let _ = writeln!(
             out,
-            "<div class=\"underskrift\">{}<br>{}</div>",
-            esc(&p.name),
-            esc(&p.role)
+            "<div class=\"underskrift\">{}</div>",
+            t.tuple(
+                "se-gaap-ext:UnderskriftArsredovisningForetradareTuple",
+                &inner
+            )
         );
     }
     out.push_str("</section>\n");
-    if let Some(a) = &r.input.text.adoption {
-        let decision = a
-            .decision
-            .clone()
-            .unwrap_or_else(|| "att godkänna styrelsens förslag till resultatdisposition".into());
-        let _ = writeln!(
-            out,
-            "<section><h2>Fastställelseintyg</h2>\n<p>Jag intygar att resultaträkningen och \
-             balansräkningen har fastställts på årsstämma den {}. Årsstämman beslutade {}.</p>\n\
-             <p>{} den {}</p>\n<div class=\"underskrift\">{}<br>{}</div>\n</section>",
-            a.meeting,
-            esc(decision.trim().trim_end_matches('.')),
-            esc(s.place.trim()),
-            date_or_blank(a.date),
-            esc(&a.certifier.name),
-            esc(&a.certifier.role)
-        );
-    }
 }
 
-/// Årsredovisningen som fragment (utan `<html>`), för insynen.
-pub fn body(r: &AnnualReport) -> String {
+/// Fastställelseintyget (ÅRL 8 kap. 3 §) med taxonomins fasta texter. Samma
+/// innehåll i HTML-sidan och i det separata iXBRL-dokumentet.
+pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
+    let a = r.input.text.adoption.as_ref()?;
+    let s = &r.input.text.signing;
+    let i0 = "intyg";
+    let p0 = period_ctx(0);
+    let mut out = String::from("<section><h2>Fastställelseintyg</h2>\n<p>");
+    let _ = write!(
+        out,
+        "{} den {}.</p>\n<p>",
+        t.text(
+            "se-comp-base:FaststallelseResultatBalansrakning",
+            i0,
+            "Jag intygar att resultaträkningen och balansräkningen har fastställts på årsstämma"
+        ),
+        t.date("se-comp-base:Arsstamma", i0, a.meeting)
+    );
+    let loss = r.free_equity_kr < 0;
+    match &a.decision {
+        None => out.push_str(&t.text(
+            "se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag",
+            i0,
+            if loss {
+                "Årsstämman beslöt att godkänna styrelsens förslag till behandling av ansamlad förlust."
+            } else {
+                "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition."
+            },
+        )),
+        Some(d) => {
+            out.push_str(&t.text(
+                "se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag",
+                i0,
+                if loss {
+                    "Årsstämman beslöt att inte godkänna styrelsens förslag till behandling av ansamlad förlust."
+                } else {
+                    "Årsstämman beslöt att inte godkänna styrelsens förslag till vinstdisposition."
+                },
+            ));
+            out.push(' ');
+            out.push_str(&t.text(
+                "se-comp-base:ArsstammaResultatDispositionBeslutstext",
+                i0,
+                &esc(d.trim()),
+            ));
+        }
+    }
+    let (given, family) = a
+        .certifier
+        .split_name()
+        .unwrap_or_else(|| (a.certifier.name.clone(), String::new()));
+    let date = match a.date {
+        Some(d) => t.date("se-comp-base:UnderskriftFastallelseintygDatum", i0, d),
+        None => date_or_blank(None),
+    };
+    let _ = write!(
+        out,
+        "</p>\n<p>{} den {date}</p>\n<div class=\"underskrift\">{} {}<br/>{}</div>\n</section>\n",
+        esc(s.place.trim()),
+        t.text(
+            "se-comp-base:UnderskriftFaststallelseintygForetradareTilltalsnamn",
+            &p0,
+            &esc(&given)
+        ),
+        t.text(
+            "se-comp-base:UnderskriftFaststallelseintygForetradareEfternamn",
+            &p0,
+            &esc(&family)
+        ),
+        t.text(
+            "se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll",
+            &p0,
+            &esc(a.certifier.role.trim())
+        ),
+    );
+    Some(out)
+}
+
+/// Årsredovisningen utan sidhuvud, med taggar när `t.ixbrl` är sant.
+pub fn render(r: &AnnualReport, t: Tagger) -> String {
     let y = r.current();
+    let p0 = period_ctx(0);
     let mut out = String::new();
-    if !r.is_ok() {
+    if !r.is_ok() && !t.ixbrl {
         out.push_str(
             "<div class=\"utkast\"><strong>Utkast.</strong> Kontrollerna har hittat fel:<ul>",
         );
@@ -524,16 +935,35 @@ pub fn body(r: &AnnualReport) -> String {
         out,
         "<div class=\"forsatt\"><h1>Årsredovisning för {}</h1>\n<p>{}</p>\n\
          <p>Räkenskapsåret {} – {}</p>\n<p>Styrelsen avger följande årsredovisning.</p></div>",
-        esc(&r.input.company_name),
-        esc(&r.input.org_number),
-        y.start,
-        y.end
+        t.text(
+            "se-cd-base:ForetagetsNamn",
+            &p0,
+            &esc(&r.input.company_name)
+        ),
+        t.text(
+            "se-cd-base:Organisationsnummer",
+            &p0,
+            &esc(&r.input.org_number)
+        ),
+        t.date("se-cd-base:RakenskapsarForstaDag", &p0, y.start),
+        t.date("se-cd-base:RakenskapsarSistaDag", &p0, y.end)
     );
-    management_report(r, &mut out);
-    income_statement(r, &mut out);
-    balance_sheet(r, &mut out);
-    notes(r, &mut out);
-    signatures(r, &mut out);
+    management_report(r, t, &mut out);
+    income_statement(r, t, &mut out);
+    balance_sheet(r, t, &mut out);
+    notes(r, t, &mut out);
+    signatures(r, t, &mut out);
+    out
+}
+
+/// Årsredovisningen som fragment (utan `<html>`), för insynen, med
+/// fastställelseintyget när stämman har hållits.
+pub fn body(r: &AnnualReport) -> String {
+    let t = Tagger { ixbrl: false };
+    let mut out = render(r, t);
+    if let Some(c) = certificate(r, t) {
+        out.push_str(&c);
+    }
     out
 }
 
@@ -541,8 +971,8 @@ pub fn body(r: &AnnualReport) -> String {
 pub fn page(r: &AnnualReport) -> String {
     let y = r.current();
     format!(
-        "<!doctype html>\n<html lang=\"sv\">\n<head>\n<meta charset=\"utf-8\">\n\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+        "<!doctype html>\n<html lang=\"sv\">\n<head>\n<meta charset=\"utf-8\"/>\n\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n\
          <title>Årsredovisning {} {}</title>\n<style>{CSS}</style>\n</head>\n<body>\n{}</body>\n</html>\n",
         esc(&r.input.company_name),
         esc(&year_label(y)),

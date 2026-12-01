@@ -52,6 +52,7 @@ deklarationer och årsredovisning.
 | Noter | ÅRL 5 kap. 4, 8, 14, 15, 20 och 22 §§; K2 punkt 18.2–18.4, 18.9–18.10 | Redovisningsprinciper med avskrivningsgrund per tillgångskonto ur inventarieregistret, medelantal anställda, anläggningstillgångarnas anskaffningsvärden och avskrivningar, och ställda säkerheter, eventualförpliktelser och händelser efter räkenskapsårets slut när styrelsen anger dem. | Uppfyllt för noter som följer av bokföringen och texterna |
 | Underskrifter och datering | ÅRL 2 kap. 7 §, K2 punkt 3.11 (upphävd) och kommentaren | Samtliga företrädare ur texterna med ort och datum (tomt datum lämnar en rad att fylla i). | Uppfyllt; underskriften görs utanför Bokis |
 | Fastställelseintyg | ÅRL 8 kap. 3 § | Intyget med fastställelsedagen och stämmans beslut om vinsten eller förlusten när texterna anger stämman. | Uppfyllt; inlämningen till Bolagsverket ingår inte |
+| Digital inlämning: årsredovisningen som iXBRL | ÅRL 8 kap. 3 och 3 a §§; taxonomierna på taxonomier.se: K2 aktiebolag 2024-09-12 (rev. 2026-08-31), fastställelseintyg 2020-12-01 | `bok arsredovisning ixbrl` skriver XHTML med inline-XBRL (ingångspunkten `risab`: resultaträkning och förkortad balansräkning) och fastställelseintyget som eget dokument (`rplc`), med organisationsnumret under schemat `http://www.bolagsverket.se`, kronor med `decimals="INF"`, `sign="-"` för negativa faktavärden enligt taxonomier.se:s tillämpningsexempel. Kontrolleras mot taxonomins elementlista utan nät. | Delvis: Bolagsverkets egna tekniska anvisningar gick inte att läsa (webbplatsen stoppar automatiska hämtningar); intygandet om att handlingarna överensstämmer med originalen (`IntygandeOriginalInnehall`) och uppgifterna om språk, valuta och avgivande (uppräkningsbegrepp) taggas inte; inlämningen gör företaget |
 | Personuppgifter i underlag | Dataskyddsförordningen (GDPR) | Allt lagras hos dig. En AI-agent i molnet ser de underlag den hämtar. | Ditt ansvar |
 
 Förkortningar: BFL = bokföringslagen (1999:1078), BFNAR 2013:2 = BFN:s allmänna råd med
@@ -106,7 +107,9 @@ for f in docs/regler/*.json; do bok regel lagg-till "$(basename "$f" .json)" --f
 - Den periodiska sammanställningen (fält 38 och försäljning till andra EU-länder) skrivs inte av
   Bokis. Kontonummer för vinstmarginal och trepartshandel finns inte i `momskoder-bas.txt`,
   eftersom BAS-planen inte ingår i repot; sätt momskoderna 07, 37 och 38 på dina egna konton.
-- Den digitala inlämningen av årsredovisningen till Bolagsverket (iXBRL).
+- Själva inlämningen av iXBRL-filerna till Bolagsverket (kräver avtal med Bolagsverket). Raden
+  "Övriga förändringar" i förändringar i eget kapital och anläggningsnoter för andra konton än
+  inventarier (122x) taggas inte.
 - Årsredovisningen tas bara fram för perioder där Skatteverkets fältförteckning för INK2R finns
   (2026P4), eftersom posterna räknas via INK2R-kopplingen.
 - Fältförteckningen för INK2 finns bara för 2026P4. Ett räkenskapsår som slutar i en annan period
@@ -153,6 +156,10 @@ for f in docs/regler/*.json; do bok regel lagg-till "$(basename "$f" .json)" --f
   efter 2025-12-31, enligt K-regelverkssidan uppdaterad 2026-11-24 (den tidigare adressen
   `vl16-10-k2-kons2026.pdf` ger 404):
   <https://www.bfn.se/wp-content/uploads/vl16-10-k2-kons-2026.pdf>
+- Taxonomier.se: K2 aktiebolag 2024-09-12 och fastställelseintyg 2020-12-01, med
+  dokumentationen som elementlistan är tagen ur: <https://www.taxonomier.se/taxonomier-k2-ab-20240912.html>,
+  <https://www.taxonomier.se/taxonomier-fi-2020.html>, tillämpningsexempel
+  <https://www.taxonomier.se/tillampning.html>
 - BAS kontoplan 2026 (v 1.1), eget kapital 2080–2099:
   <https://www.bas.se/wp-content/uploads/2026/04/BAS_kontoplan_2026_v2.pdf>
 - Skatteverket, Belopp och procent 2026:

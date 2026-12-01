@@ -7,6 +7,9 @@
 //! skrivs aldrig över, och filen loggas med sin SHA-256. `kontroll` visar
 //! kontrollerna: att balansräkningen balanserar, att årets resultat är
 //! detsamma i resultat- och balansräkningen och att eget kapital går ihop.
+//! `ixbrl` skriver samma årsredovisning som XHTML med inline-XBRL för
+//! Bolagsverket, och fastställelseintyget som eget dokument när stämman har
+//! hållits; filerna kontrolleras mot taxonomins elementlista först.
 
 use std::path::{Path, PathBuf};
 
@@ -31,6 +34,15 @@ pub enum AnnualReportCmd {
     #[command(visible_alias = "skriv")]
     Write {
         out: PathBuf,
+        /// Räkenskapsåret [standard: året som omfattar i dag].
+        #[arg(long)]
+        year: Option<String>,
+    },
+    /// Skriver årsredovisningen (och fastställelseintyget) som XHTML med
+    /// inline-XBRL enligt Bolagsverkets K2-taxonomi, i en katalog.
+    Ixbrl {
+        /// Katalogen. Befintliga filer skrivs aldrig över.
+        dir: PathBuf,
         /// Räkenskapsåret [standard: året som omfattar i dag].
         #[arg(long)]
         year: Option<String>,
@@ -75,6 +87,7 @@ pub fn annual_report(ctx: &Ctx, cmd: AnnualReportCmd) -> Result<()> {
             );
         }
         AnnualReportCmd::Write { out, year } => write(ctx, &out, year.as_deref())?,
+        AnnualReportCmd::Ixbrl { dir, year } => ixbrl(ctx, &dir, year.as_deref())?,
         AnnualReportCmd::Check { year } => {
             let store = ctx.open()?;
             let y = resolve_year(&store, year.as_deref())?;
@@ -123,6 +136,80 @@ fn write(ctx: &Ctx, out: &Path, year: Option<&str>) -> Result<()> {
         } else {
             " Den är märkt som utkast tills kontrollerna går igenom."
         }
+    );
+    Ok(())
+}
+
+fn ixbrl(ctx: &Ctx, dir: &Path, year: Option<&str>) -> Result<()> {
+    use bok_arsredovisning::ixbrl_check::{check, check_sums};
+    use bok_arsredovisning::taxonomy::{CERTIFICATE_ENTRY_POINT, ENTRY_POINT, Taxonomy};
+
+    let mut store = ctx.open()?;
+    let y = resolve_year(&store, year)?;
+    let report = bok_bokslut::annual::annual_report(&store, &y)?;
+    if !print_checks(&report) {
+        bail!(
+            "årsredovisningen för {} klarar inte kontrollerna; ingen iXBRL-fil skrivs",
+            y.label()
+        );
+    }
+    let taxonomy = Taxonomy::bundled();
+    let label = y.label().replace('/', "-");
+    let mut files = vec![(
+        format!("arsredovisning-{label}.xhtml"),
+        bok_arsredovisning::ixbrl::annual_report(&report),
+        ENTRY_POINT,
+    )];
+    if let Some(c) = bok_arsredovisning::ixbrl::certificate(&report) {
+        files.push((
+            format!("faststallelseintyg-{label}.xhtml"),
+            c,
+            CERTIFICATE_ENTRY_POINT,
+        ));
+    }
+    for (name, doc, schema) in &files {
+        let mut c = check(doc, schema, &taxonomy);
+        if *schema == ENTRY_POINT {
+            check_sums(&mut c, &taxonomy);
+        }
+        if !c.is_ok() {
+            for p in &c.problems {
+                println!("FEL  {name}: {}", crate::render::safe(p));
+            }
+            bail!("{name} klarar inte kontrollen mot taxonomin; ingen fil skrivs");
+        }
+        println!(
+            "OK   {name}: {} taggar finns i taxonomin och summorna stämmer",
+            c.facts
+        );
+        if dir.join(name).exists() {
+            bail!(
+                "{} finns redan; välj en ny katalog",
+                dir.join(name).display()
+            );
+        }
+    }
+    std::fs::create_dir_all(dir).with_context(|| format!("kan inte skapa {}", dir.display()))?;
+    for (name, doc, _) in &files {
+        let path = dir.join(name);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .with_context(|| format!("kan inte skapa {}", path.display()))?;
+        std::io::Write::write_all(&mut file, doc.as_bytes())?;
+        let sha = sha256_hex(doc.as_bytes());
+        store.record_export(&ctx.actor(), "arsredovisning-ixbrl", y.id, name, &sha)?;
+        println!("Skrev {} ({}).", path.display(), &sha[..12]);
+    }
+    if files.len() == 1 {
+        println!(
+            "Fastställelseintyget skrivs när årsstämman är angiven i texterna (faststallelse)."
+        );
+    }
+    println!(
+        "Filerna lämnas in hos Bolagsverket av företaget; Bokis skickar inget. \
+         Bolagsverket validerar filerna vid inlämningen."
     );
     Ok(())
 }

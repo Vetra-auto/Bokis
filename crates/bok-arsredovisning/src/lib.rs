@@ -10,7 +10,10 @@
 //! styrelsens egna texter ([`text::ReportText`]).
 //!
 //! Utdata är en fristående HTML-sida som går att skriva ut till PDF
-//! ([`html::page`]), och samma innehåll för insynen ([`html::body`]).
+//! ([`html::page`]), samma innehåll för insynen ([`html::body`]), och samma
+//! innehåll som XHTML med inline-XBRL för Bolagsverket ([`ixbrl`]), med
+//! fastställelseintyget som eget dokument. [`ixbrl_check`] prövar filen mot
+//! taxonomins elementlista utan nät.
 //! Kontrollerna säger om balansräkningen balanserar, om årets resultat är
 //! detsamma i resultat- och balansräkningen och om eget kapital går ihop.
 //!
@@ -21,15 +24,23 @@
 //! - [`notes`] – noterna i K2:s ordning.
 //! - [`text`] – styrelsens texter som indata.
 //! - [`report`] – hela årsredovisningen med kontroller.
-//! - [`html`] – sidan.
+//! - [`html`] – sidan, och renderaren som också taggar iXBRL.
+//! - [`concepts`] – taxonomins begrepp för varje post.
+//! - [`taxonomy`] – elementlistan ur taxonomin.
+//! - [`ixbrl`] – XHTML-dokumenten med kontexter och enheter.
+//! - [`ixbrl_check`] – kontrollen utan nät.
 
 pub mod amounts;
+pub mod concepts;
 pub mod equity;
 pub mod figures;
 pub mod html;
+pub mod ixbrl;
+pub mod ixbrl_check;
 pub mod layout;
 pub mod notes;
 pub mod report;
+pub mod taxonomy;
 pub mod text;
 
 #[cfg(test)]

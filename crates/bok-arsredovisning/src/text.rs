@@ -129,6 +129,17 @@ pub struct Signer {
     /// Namnet.
     #[serde(rename = "namn")]
     pub name: String,
+    /// Tilltalsnamnet, om namnet inte delas rätt vid sista mellanslaget
+    /// (iXBRL har tilltalsnamn och efternamn för sig).
+    #[serde(
+        rename = "tilltalsnamn",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub given_name: Option<String>,
+    /// Efternamnet, se `tilltalsnamn`.
+    #[serde(rename = "efternamn", default, skip_serializing_if = "Option::is_none")]
+    pub family_name: Option<String>,
     /// Rollen, till exempel "Styrelseledamot" eller "Verkställande direktör".
     #[serde(rename = "roll")]
     pub role: String,
@@ -167,6 +178,19 @@ fn check(field: &str, text: &str, required: bool) -> Result<(), ReportError> {
         )));
     }
     Ok(())
+}
+
+impl Signer {
+    /// Tilltalsnamn och efternamn: de angivna, annars namnet delat vid
+    /// sista mellanslaget. `None` om namnet inte går att dela.
+    pub fn split_name(&self) -> Option<(String, String)> {
+        if let (Some(g), Some(f)) = (&self.given_name, &self.family_name) {
+            return Some((g.trim().to_string(), f.trim().to_string()));
+        }
+        let name = self.name.trim();
+        let (given, family) = name.rsplit_once(char::is_whitespace)?;
+        Some((given.trim().to_string(), family.trim().to_string()))
+    }
 }
 
 impl ReportText {

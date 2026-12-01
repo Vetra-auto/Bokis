@@ -831,6 +831,53 @@ fn annual_report_through_the_command_line() {
     assert!(err.contains("finns redan"), "{err}");
     let history = env.ok(&["historik"]);
     assert!(history.contains("arsredovisning.text.satt") && history.contains("export.skapad"));
+
+    // iXBRL: utan stämma bara årsredovisningen, med stämma också intyget.
+    let dir = env.path("ixbrl");
+    let out = env.ok(&[
+        "arsredovisning",
+        "ixbrl",
+        dir.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(out.contains("OK   arsredovisning-2026.xhtml"), "{out}");
+    assert!(out.contains("Fastställelseintyget skrivs när"), "{out}");
+    let xhtml = std::fs::read_to_string(dir.join("arsredovisning-2026.xhtml")).unwrap();
+    assert!(xhtml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
+    assert!(xhtml.contains("se-k2-ab-risab-2024-09-12.xsd"));
+    let err = env.fails(&[
+        "arsredovisning",
+        "ixbrl",
+        dir.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(err.contains("finns redan"), "{err}");
+    let with_meeting = include_str!("../../../docs/arsredovisning-exempel.json").replace(
+        "\"ovriga_noter\": []",
+        "\"ovriga_noter\": [],\n  \"faststallelse\": {\"stamma\": \"2027-05-20\", \
+         \"intygare\": {\"namn\": \"Kim Exempel\", \"roll\": \"Styrelseledamot\"}}",
+    );
+    std::fs::write(&text, with_meeting).unwrap();
+    env.ok(&[
+        "arsredovisning",
+        "text",
+        text.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    let dir2 = env.path("ixbrl2");
+    let out = env.ok(&[
+        "arsredovisning",
+        "ixbrl",
+        dir2.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(out.contains("OK   faststallelseintyg-2026.xhtml"), "{out}");
+    let cert = std::fs::read_to_string(dir2.join("faststallelseintyg-2026.xhtml")).unwrap();
+    assert!(cert.contains("se-coa-rplc-2020-12-01.xsd"), "{cert}");
 }
 
 #[test]

@@ -160,6 +160,8 @@ echo "== 7b. Årsredovisningen enligt K2"
 "$BOK" arsredovisning skriv "$WORK/arsredovisning-2026.html" --year 2026 | tail -1
 grep -o "<h1>Årsredovisning för [^<]*</h1>" "$WORK/arsredovisning-2026.html"
 grep -c "<h2>" "$WORK/arsredovisning-2026.html"
+"$BOK" arsredovisning ixbrl "$WORK/ixbrl" --year 2026 | tail -4
+head -c 300 "$WORK/ixbrl/arsredovisning-2026.xhtml"; echo
 
 echo "== 8. Insynen som export, och verifiering"
 "$BOK" insyn export "$WORK/insyn" --year 2026 | tail -1

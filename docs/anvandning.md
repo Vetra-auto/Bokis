@@ -264,7 +264,23 @@ fastställelseintyget.
 bok arsredovisning text texter.json --year 2026       # läggs in i historiken; en ny fil blir en ny version
 bok arsredovisning kontroll --year 2026               # balansräkningen balanserar, resultatet och eget kapital går ihop
 bok arsredovisning skriv arsredovisning-2026.html --year 2026   # fristående HTML; skriv ut till PDF i webbläsaren
+bok arsredovisning ixbrl inlamning-2026 --year 2026   # XHTML med inline-XBRL för Bolagsverket, och intyget
 ```
+
+`ixbrl` skriver samma årsredovisning som XHTML med inline-XBRL enligt taxonomin "Årsredovisning för
+aktiebolag enligt K2-regelverket" (version 2024-09-12, resultaträkning och förkortad
+balansräkning), och, när texterna har `faststallelse` med stämmans datum och den som intygar,
+fastställelseintyget som eget dokument enligt Bolagsverkets taxonomi (2020-12-01). Siffrorna och
+texterna är desamma som i HTML-versionen; samma renderare skriver båda. Filerna kontrolleras först
+mot taxonomins elementlista (`crates/bok-arsredovisning/data/k2-element.txt`): välformad XML,
+kända och icke-abstrakta begrepp, rätt kontexter och enheter, och att balansräkningen balanserar och
+resultatet stämmer. Bolagsverket validerar mer vid inlämningen, och inlämningen gör företaget själv;
+Bokis skickar inget.
+
+Undertecknarnas namn delas i tilltalsnamn och efternamn vid sista mellanslaget; ange
+`"tilltalsnamn"` och `"efternamn"` i texterna om det inte stämmer. Rollen i fastställelseintyget
+måste vara en av taxonomins: Styrelseledamot, Styrelsesuppleant, Verkställande direktör,
+Likvidator eller Likvidatorssuppleant.
 
 Gör bokslutsposterna först (avskrivningar, periodiseringar, skatt); årets resultat behöver inte
 vara bokfört mot eget kapital, det visas ändå som Årets resultat. Klarar årsredovisningen inte

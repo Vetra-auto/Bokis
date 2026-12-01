@@ -40,6 +40,8 @@ pub enum NoteBody {
     Text(Vec<String>),
     /// Anläggningstillgångar per konto.
     Assets(Vec<AssetNote>),
+    /// Medelantalet anställda, som text med decimalkomma.
+    Employees(String),
 }
 
 /// Anskaffningsvärden och avskrivningar för ett tillgångskonto, i hela kronor.
@@ -231,10 +233,7 @@ pub fn build(
     push("Redovisningsprinciper", NoteBody::Text(principles));
     push(
         "Medelantal anställda",
-        NoteBody::Text(vec![format!(
-            "Medelantalet anställda under räkenskapsåret har varit {}.",
-            text.employees_text()
-        )]),
+        NoteBody::Employees(text.employees_text()),
     );
     let asset_rows = asset_notes(assets, start, end, names);
     let asset_note = if asset_rows.is_empty() {
