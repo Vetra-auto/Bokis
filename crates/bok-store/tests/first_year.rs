@@ -37,6 +37,20 @@ fn the_first_year_starts_on_the_day_the_company_was_formed() {
         (periods[0].start, periods[0].end),
         (d(2026, 5, 11), d(2026, 5, 31))
     );
+    // Den korta första perioden heter efter sin månad och går att slå upp
+    // på den, som `bok period granska 2026-05` gör.
+    assert_eq!(periods[0].label(), "2026-05");
+    assert_eq!(store.period_by_label("2026-05").unwrap().id, periods[0].id);
+    assert_eq!(store.period_by_label("2026-06").unwrap().id, periods[1].id);
+    assert!(store.period_by_label("2026-04").is_err());
+    store
+        .transition_period(
+            &human,
+            store.period_by_label("2026-05").unwrap().id,
+            bok_store::bok_core::PeriodStatus::UnderReview,
+            None,
+        )
+        .unwrap();
     assert!(
         store
             .add_fiscal_year(&human, d(2027, 1, 15), d(2027, 12, 31))

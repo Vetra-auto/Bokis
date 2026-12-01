@@ -179,10 +179,17 @@ impl Store {
                     "\"{label}\" är ingen period (skriv till exempel 2026-03)"
                 ))
             })?;
+        // Etiketten är månaden perioden börjar i. Det första räkenskapsåret
+        // kan börja mitt i en månad (2026-04-27), så perioden letas upp på
+        // månaden och inte på den första dagen.
+        let next = first
+            .checked_add_months(chrono::Months::new(1))
+            .ok_or_else(|| StoreError::Invalid(format!("\"{label}\" är ingen period")))?;
         self.conn()
             .query_row(
-                "SELECT id, rakenskapsar_id, start, slut, status FROM perioder WHERE start = ?1",
-                params![first.to_string()],
+                "SELECT id, rakenskapsar_id, start, slut, status FROM perioder
+                 WHERE start >= ?1 AND start < ?2",
+                params![first.to_string(), next.to_string()],
                 period_from_row,
             )
             .optional()?
