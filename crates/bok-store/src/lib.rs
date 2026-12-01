@@ -8,9 +8,9 @@
 //! `nummerserier` i samma transaktion som verifikationen skrivs, så ett
 //! avvisat förslag förbrukar inget nummer.
 //!
-//! Enligt arkitekturen ska bara `bokd` använda det här biblioteket. I
-//! milstolpe 1 finns ingen `bokd` än, och CLI:t `bok` anropar biblioteket
-//! direkt.
+//! Alla delar som skriver i bokföringen går genom det här biblioteket, så
+//! reglerna finns på ett ställe. Någon tjänst som ensam äger databasen byggs
+//! inte, se `docs/beslut-bokd.md`.
 //!
 //! Ingen funktion här raderar, nollställer eller återställer en databas.
 //! [`Store::create`] vägrar om filen redan finns.

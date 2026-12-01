@@ -1,9 +1,7 @@
 //! `bok` – kommandoradsverktyget för den som granskar och bokför.
 //!
-//! TILLFÄLLIGT (milstolpe 1): `bok` öppnar databasen och anropar `bok-store`
-//! direkt. Enligt arkitekturen ska bara `bokd` äga databasen; när `bokd`
-//! finns (milstolpe 2) går kommandona i stället via dess Unix-socket, och
-//! direktanropen här tas bort.
+//! `bok` öppnar databasen och anropar `bok-store` direkt. Någon tjänst som
+//! ensam äger databasen byggs inte, se `docs/beslut-bokd.md`.
 //!
 //! Det finns medvetet inga kommandon som raderar, nollställer eller
 //! återställer en databas. `bok init` skapar bara nya filer.

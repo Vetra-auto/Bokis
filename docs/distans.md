@@ -227,6 +227,5 @@ CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUNNER=qemu-aarch64 cargo-zigbuild test 
   -p bok-backup -p bok-intake -p bok-mcp -p bok-review -p bok-eval -p bok-fjarr -p bok-insyn
 ```
 
-Kvar enligt arkitekturen: härdningen i steg 6
-(`bokd` som ensam ägare av databasen, RFC 3161-tidsstämplar, återläsningsövning som rutin). Steg 6
-hänger på öppna frågor i arkitekturen.
+Härdningen i steg 6 är klar: RFC 3161-tidsstämplar varje natt och en återläsningsövning varje
+vecka. Någon `bokd` som ensam ägare av databasen byggs inte, se [`beslut-bokd.md`](beslut-bokd.md).

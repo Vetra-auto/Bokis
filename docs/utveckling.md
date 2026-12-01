@@ -79,7 +79,7 @@ skickar webbläsare `Origin: null` på formulär, så Origin-kontrollen nekade v
 godkännandet. Testerna och e2e-skriptet skickade Origin själva och märkte inget. Nu är policyn
 `same-origin`, och ett test låser det.
 
-## Nästa steg: `bokd`
+## Ingen `bokd`
 
-`bokd`, en tjänst som ensam äger databasen, är inte byggd. Frågorna som behöver ett beslut först
-står i [`bokd-fragor.md`](bokd-fragor.md).
+`bokd`, en tjänst som ensam skulle äga databasen, byggs inte. Kraven är uppfyllda utan den;
+skälen står i [`beslut-bokd.md`](beslut-bokd.md).
