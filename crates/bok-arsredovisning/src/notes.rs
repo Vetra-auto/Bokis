@@ -7,7 +7,8 @@
 //!   inventarieregistret.
 //! - Medelantalet anställda (ÅRL 5 kap. 20 §), ur texterna.
 //! - Anläggningstillgångar (ÅRL 5 kap. 8 §, K2 punkt 18.10): anskaffnings-
-//!   värden och avskrivningar per konto ur inventarieregistret.
+//!   värden och avskrivningar per post (se [`crate::asset_posts`]) ur
+//!   inventarieregistret; ett konto utan post står för sig.
 //! - Ställda säkerheter (5 kap. 14 §), eventualförpliktelser (5 kap. 15 §)
 //!   och väsentliga händelser efter räkenskapsårets slut (5 kap. 22 §) när
 //!   texterna anger dem, och egna noter.
@@ -20,6 +21,7 @@ use bok_core::AccountNumber;
 use bok_inventarier::{Asset, Plan};
 
 use crate::amounts::round_kr;
+use crate::asset_posts;
 use crate::text::ReportText;
 
 /// En not.
@@ -38,18 +40,21 @@ pub struct Note {
 pub enum NoteBody {
     /// Stycken med text.
     Text(Vec<String>),
-    /// Anläggningstillgångar per konto.
+    /// Anläggningstillgångar per post.
     Assets(Vec<AssetNote>),
     /// Medelantalet anställda, som text med decimalkomma.
     Employees(String),
 }
 
-/// Anskaffningsvärden och avskrivningar för ett tillgångskonto, i hela kronor.
+/// Anskaffningsvärden och avskrivningar för en post, i hela kronor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetNote {
-    /// Tillgångskontot.
-    pub account: AccountNumber,
-    /// Kontots namn.
+    /// Posten (plats i [`crate::asset_posts::ASSET_POSTS`]), eller `None`
+    /// för ett konto som inte hör till någon post.
+    pub post: Option<usize>,
+    /// Tillgångskontona i posten.
+    pub accounts: Vec<AccountNumber>,
+    /// Postens rubrik, eller kontots namn.
     pub name: String,
     /// Ingående anskaffningsvärden.
     pub opening_cost: i64,
@@ -80,6 +85,33 @@ impl AssetNote {
     pub fn book_value(&self) -> i64 {
         self.closing_cost() + self.closing_depreciation()
     }
+
+    /// Sant för en materiell post (eller ett konto i 11xx–12xx utan post).
+    pub fn is_tangible(&self) -> bool {
+        match self.post {
+            Some(p) => p >= asset_posts::FIRST_TANGIBLE,
+            None => self
+                .accounts
+                .iter()
+                .all(|a| (1100..=1299).contains(&i64::from(*a))),
+        }
+    }
+
+    /// Notens nio rader i [`crate::asset_posts::ROWS`] ordning, som de visas
+    /// (avyttringar och avskrivningar negativa).
+    pub fn values(&self) -> [i64; 9] {
+        [
+            self.opening_cost,
+            self.purchases,
+            -self.disposals,
+            self.closing_cost(),
+            self.opening_depreciation,
+            self.disposed_depreciation,
+            self.year_depreciation,
+            self.closing_depreciation(),
+            self.book_value(),
+        ]
+    }
 }
 
 fn held_at(a: &Asset, at: NaiveDate) -> bool {
@@ -91,8 +123,12 @@ fn held_at(a: &Asset, at: NaiveDate) -> bool {
         }
 }
 
-/// Anläggningsnoten per tillgångskonto för räkenskapsåret, i öre före
-/// avrundning. Felregistrerade inventarier räknas inte.
+/// Sorteringsnyckeln för en tabell i anläggningsnoten: 0 och posten, eller 1
+/// och kontot för ett konto utan post.
+type PostKey = (u8, usize, i64);
+
+/// Anläggningsnoten per post för räkenskapsåret, summerad i öre och sedan
+/// avrundad. Felregistrerade inventarier räknas inte.
 pub fn asset_notes(
     assets: &[Asset],
     start: NaiveDate,
@@ -100,7 +136,8 @@ pub fn asset_notes(
     names: &BTreeMap<AccountNumber, String>,
 ) -> Vec<AssetNote> {
     let before = start.pred_opt().unwrap_or(start);
-    let mut per: BTreeMap<AccountNumber, [i64; 6]> = BTreeMap::new();
+    // Nyckeln: posterna i ordning först, sedan konton utan post.
+    let mut per: BTreeMap<PostKey, ([i64; 6], Vec<AccountNumber>)> = BTreeMap::new();
     for a in assets.iter().filter(|a| !a.is_void()) {
         let in_year_disposal = a
             .disposal
@@ -114,7 +151,16 @@ pub fn asset_notes(
         }
         let plan = Plan::of(&a.details);
         let cost = a.details.cost.ore();
-        let e = per.entry(a.details.accounts.asset).or_insert([0; 6]);
+        let account = a.details.accounts.asset;
+        let key = match asset_posts::post_of(i64::from(account)) {
+            Some(p) => (0, p, 0),
+            None => (1, 0, i64::from(account)),
+        };
+        let (e, accounts) = per.entry(key).or_insert(([0; 6], Vec::new()));
+        if !accounts.contains(&account) {
+            accounts.push(account);
+            accounts.sort();
+        }
         let opening_acc = if held_at(a, before) {
             plan.accumulated_through(before).ore()
         } else {
@@ -138,9 +184,18 @@ pub fn asset_notes(
         e[5] -= closing_acc - opening_acc;
     }
     per.into_iter()
-        .map(|(account, v)| AssetNote {
-            account,
-            name: names.get(&account).cloned().unwrap_or_default(),
+        .map(|((kind, post, _), (v, accounts))| AssetNote {
+            post: (kind == 0).then_some(post),
+            name: if kind == 0 {
+                asset_posts::ASSET_POSTS[post].title.to_string()
+            } else {
+                accounts
+                    .first()
+                    .and_then(|a| names.get(a))
+                    .cloned()
+                    .unwrap_or_default()
+            },
+            accounts,
             opening_cost: round_kr(v[0]),
             purchases: round_kr(v[1]),
             disposals: round_kr(v[2]),
@@ -239,8 +294,14 @@ pub fn build(
     let asset_note = if asset_rows.is_empty() {
         None
     } else {
+        // Bara materiella poster (från Byggnader och mark) ger notens vanliga rubrik.
+        let tangible = asset_rows.iter().all(AssetNote::is_tangible);
         Some(push(
-            "Materiella anläggningstillgångar",
+            if tangible {
+                "Materiella anläggningstillgångar"
+            } else {
+                "Anläggningstillgångar"
+            },
             NoteBody::Assets(asset_rows),
         ))
     };
@@ -260,6 +321,44 @@ pub fn build(
         push(n.title.trim(), NoteBody::Text(paragraphs(&n.text)));
     }
     (notes, asset_note)
+}
+
+/// Varningar för anläggningsnoter som inte kan taggas i iXBRL-filen: konton
+/// utan post, poster utan not i taxonomin för K2, och rader utan begrepp som
+/// har ett belopp.
+pub fn untagged_asset_warnings(notes: &[Note]) -> Vec<String> {
+    let mut out = Vec::new();
+    for n in notes {
+        let NoteBody::Assets(rows) = &n.body else {
+            continue;
+        };
+        for a in rows {
+            let accounts: Vec<String> = a.accounts.iter().map(ToString::to_string).collect();
+            let label = format!("{} ({})", a.name, accounts.join(", "));
+            match a.post {
+                None => out.push(format!(
+                    "Anläggningsnoten för {label} taggas inte i iXBRL-filen: kontot hör inte till \
+                     någon post i balansräkningens anläggningstillgångar."
+                )),
+                Some(p) if asset_posts::ASSET_POSTS[p].base.is_none() => out.push(format!(
+                    "Anläggningsnoten för {label} taggas inte i iXBRL-filen: taxonomin för K2 har \
+                     ingen sådan not."
+                )),
+                Some(p) => {
+                    for (row, v) in a.values().iter().enumerate() {
+                        if *v != 0 && asset_posts::concept(p, row).is_none() {
+                            out.push(format!(
+                                "Raden {} i anläggningsnoten för {label} taggas inte i \
+                                 iXBRL-filen: taxonomin har inget begrepp för den.",
+                                asset_posts::ROWS[row].0
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// En text delad i stycken vid tomma rader.

@@ -43,6 +43,9 @@ pub struct YearFigures {
     pub liabilities_ore: Vec<i64>,
     /// Samma i hela kronor.
     pub liabilities_kr: Vec<i64>,
+    /// Redovisningsmedel (BAS 199x) i hela kronor; ingår i posten Kassa och
+    /// bank men har ett eget begrepp i taxonomin.
+    pub client_funds_kr: i64,
     /// Årets resultat i öre ur resultatkontona.
     pub result_ore: i64,
     /// Eget kapital enligt INK2R (2.27 och 2.28) i öre, för kontrollen.
@@ -112,6 +115,11 @@ impl YearFigures {
         right.extend(&liabilities_ore);
         let right_kr = allocate_with_fixed(&right, YEAR_RESULT, result_kr);
         let (equity_kr, liabilities_kr) = right_kr.split_at(equity_ore.len());
+        let client_funds_ore: i64 = balances
+            .iter()
+            .filter(|b| (1990..=1999).contains(&i64::from(b.account)))
+            .map(|b| b.balance.ore())
+            .sum();
         let ink2r_equity_ore = ["7301", "7302"]
             .iter()
             .filter_map(|c| ink2r.values.get(*c))
@@ -129,6 +137,7 @@ impl YearFigures {
             opening_equity_kr: opening_equity.iter().map(|o| round_kr(*o)).collect(),
             liabilities_ore,
             liabilities_kr: liabilities_kr.to_vec(),
+            client_funds_kr: round_kr(client_funds_ore),
             result_ore: ink2r.result_ore,
             ink2r_equity_ore,
             ink2r_assets_ore: ink2r.assets_ore,

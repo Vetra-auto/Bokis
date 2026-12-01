@@ -5,8 +5,15 @@
 //! typ (item eller tuple), periodtyp, saldotyp, datatyp och om det är
 //! abstrakt. Kontrollen i [`crate::ixbrl_check`] använder listan för att se
 //! att varje tagg finns, inte är abstrakt och har rätt slags kontext.
+//!
+//! `data/k2-varden.txt` har de tillåtna värdena, uttagna ur taxonomipaketet
+//! med `scripts/taxonomi-varden.py`: fastställelseintygets fasta texter
+//! (uppräkningarna i se-comp-base) och värdelistorna (domänmedlemmarna för
+//! varje `enum:enumerationItemType`-begrepp, som QName). Kontrollen prövar
+//! varje sådant faktum mot dem.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Taxonomin för K2-årsredovisning för aktiebolag (inbyggd).
 pub const ENTRY_POINT: &str =
@@ -40,6 +47,11 @@ pub const NAMESPACES: [(&str, &str); 5] = [
 ];
 
 const BUNDLED: &str = include_str!("../data/k2-element.txt");
+const BUNDLED_VALUES: &str = include_str!("../data/k2-varden.txt");
+
+/// Datatypen för värdelistor (Extensible Enumerations 1.0): värdet är en
+/// domänmedlems QName, till exempel `se-mem-base:SprakSvenskaMember`.
+pub const ENUMERATION_TYPE: &str = "enum:enumerationItemType";
 
 /// Periodtyp.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,12 +93,52 @@ impl Element {
 #[derive(Debug, Clone)]
 pub struct Taxonomy {
     elements: HashMap<String, Element>,
+    values: HashMap<String, Vec<String>>,
 }
 
 impl Taxonomy {
-    /// Den inbyggda listan.
+    /// Den inbyggda listan med de tillåtna värdena.
     pub fn bundled() -> Taxonomy {
-        Taxonomy::parse(BUNDLED)
+        Taxonomy::parse(BUNDLED).with_values(BUNDLED_VALUES)
+    }
+
+    /// Den inbyggda listan, läst en gång.
+    pub fn shared() -> &'static Taxonomy {
+        static SHARED: OnceLock<Taxonomy> = OnceLock::new();
+        SHARED.get_or_init(Taxonomy::bundled)
+    }
+
+    /// Lägger till tillåtna värden: rader `ELEMENT;VÄRDE`.
+    pub fn with_values(mut self, text: &str) -> Taxonomy {
+        for line in text.lines() {
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((name, value)) = line.split_once(';') {
+                self.values
+                    .entry(name.trim().to_string())
+                    .or_default()
+                    .push(value.to_string());
+            }
+        }
+        self
+    }
+
+    /// De tillåtna värdena för ett element: fasta texter eller
+    /// domänmedlemmar. `None` när taxonomin inte begränsar värdet.
+    pub fn allowed_values(&self, name: &str) -> Option<&[String]> {
+        self.values.get(name).map(Vec::as_slice)
+    }
+
+    /// Är värdet tillåtet för elementet? Sant när taxonomin inte begränsar det.
+    pub fn allows(&self, name: &str, value: &str) -> bool {
+        self.allowed_values(name)
+            .is_none_or(|list| list.iter().any(|v| v == value))
+    }
+
+    /// Elementen som har en lista med tillåtna värden.
+    pub fn restricted(&self) -> impl Iterator<Item = &str> {
+        self.values.keys().map(String::as_str)
     }
 
     /// Läser en lista; rader som inte går att läsa hoppas över.
@@ -112,7 +164,10 @@ impl Taxonomy {
             })
             .map(|e| (e.name.clone(), e))
             .collect();
-        Taxonomy { elements }
+        Taxonomy {
+            elements,
+            values: HashMap::new(),
+        }
     }
 
     /// Ett element efter prefix och namn.
@@ -163,5 +218,49 @@ mod tests {
                 .is_abstract
         );
         assert!(t.get("se-gen-base:Finns").is_none());
+    }
+
+    #[test]
+    fn every_enumeration_and_restricted_text_has_values() {
+        let t = Taxonomy::bundled();
+        // Varje begrepp i elementlistan vars datatyp är en värdelista eller en
+        // begränsad typ i se-comp-base har sina värden ur taxonomipaketet.
+        let restricted: Vec<&Element> = t
+            .elements
+            .values()
+            .filter(|e| {
+                !e.is_abstract
+                    && (e.data_type == ENUMERATION_TYPE || e.data_type.starts_with("se-comp-base:"))
+            })
+            .collect();
+        assert!(restricted.len() >= 13, "{}", restricted.len());
+        for e in restricted {
+            let values = t
+                .allowed_values(&e.name)
+                .unwrap_or_else(|| panic!("{} saknar värden", e.name));
+            assert!(!values.is_empty());
+            if e.data_type == ENUMERATION_TYPE {
+                for v in values {
+                    assert!(
+                        v.starts_with("se-mem-base:") && v.ends_with("Member"),
+                        "{v}"
+                    );
+                    // Medlemmen finns själv i elementlistan.
+                    assert!(t.get(v).is_some(), "{v} saknas i elementlistan");
+                }
+            }
+        }
+        // Värdena gäller hela K2-taxonomin, också begrepp som elementlistan
+        // inte tar med (till exempel ställda säkerheter per slag).
+        assert!(t.restricted().count() >= 20);
+        assert!(t.allows(
+            "se-cd-base:SprakHandlingUpprattadList",
+            "se-mem-base:SprakSvenskaMember"
+        ));
+        assert!(!t.allows(
+            "se-cd-base:SprakHandlingUpprattadList",
+            "se-mem-base:SprakEngelskaMember"
+        ));
+        assert!(t.allows("se-cd-base:ForetagetsNamn", "vad som helst"));
     }
 }

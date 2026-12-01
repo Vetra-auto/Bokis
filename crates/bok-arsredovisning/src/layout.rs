@@ -197,6 +197,10 @@ pub const ASSETS: [BrGroup; 2] = [
 /// Namnet på posten med materiella anläggningstillgångar, som får not om
 /// anläggningstillgångarna.
 pub const TANGIBLE: &str = "Materiella anläggningstillgångar";
+/// Posten Kassa och bank, som taxonomin skiljer från redovisningsmedel.
+pub const CASH: &str = "Kassa och bank";
+/// Redovisningsmedel (BAS 199x), en egen rad när det finns sådana.
+pub const CLIENT_FUNDS: &str = "Redovisningsmedel";
 
 /// Summeringsraden för tillgångarna.
 pub const TOTAL_ASSETS: &str = "SUMMA TILLGÅNGAR";

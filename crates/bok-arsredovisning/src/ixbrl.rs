@@ -17,6 +17,12 @@
 //! (dagen före årets första dag) när föregående år inte finns i bokföringen.
 //! Enheterna: `SEK`, `procent` och `antal` (båda `xbrli:pure`).
 //!
+//! Värdelistorna (språk, redovisningsvaluta, beloppsformat, land för sätet
+//! och vem som avger årsredovisningen, se [`html::enumerations`]) syns inte i
+//! handlingen och står i `ix:hidden`, med domänmedlemmens QName som värde
+//! (Extensible Enumerations 1.0). Fastställelseintygets fasta texter står
+//! ordagrant som i taxonomin och syns i intyget.
+//!
 //! Inlämningen till Bolagsverket ingår inte; den kräver avtal och görs av
 //! företaget.
 
@@ -59,7 +65,7 @@ const UNITS: &str = "<xbrli:unit id=\"SEK\"><xbrli:measure>iso4217:SEK</xbrli:me
     <xbrli:unit id=\"procent\"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>\n\
     <xbrli:unit id=\"antal\"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>\n";
 
-fn document(title: &str, schema: &str, resources: &str, body: &str) -> String {
+fn document(title: &str, schema: &str, hidden: &str, resources: &str, body: &str) -> String {
     let mut ns = String::from(XMLNS);
     for (prefix, uri) in NAMESPACES {
         let _ = write!(ns, " xmlns:{prefix}=\"{uri}\"");
@@ -67,7 +73,7 @@ fn document(title: &str, schema: &str, resources: &str, body: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html {ns} xml:lang=\"sv\">\n<head>\n\
          <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"/>\n<title>{}</title>\n\
-         <style type=\"text/css\">{CSS}</style>\n</head>\n<body>\n<div style=\"display:none\"><ix:header>\n\
+         <style type=\"text/css\">{CSS}</style>\n</head>\n<body>\n<div style=\"display:none\"><ix:header>\n{hidden}\
          <ix:references><link:schemaRef xlink:type=\"simple\" xlink:href=\"{schema}\"/></ix:references>\n\
          <ix:resources>\n{resources}</ix:resources>\n</ix:header></div>\n{body}</body>\n</html>\n",
         esc(title)
@@ -93,9 +99,19 @@ pub fn annual_report(r: &AnnualReport) -> String {
         r.input.company_name,
         year_label(r.current())
     );
+    let mut hidden = String::from("<ix:hidden>\n");
+    for (name, member) in html::enumerations(r) {
+        let _ = writeln!(
+            hidden,
+            "<ix:nonNumeric name=\"{name}\" contextRef=\"{}\">{member}</ix:nonNumeric>",
+            period_ctx(0)
+        );
+    }
+    hidden.push_str("</ix:hidden>\n");
     document(
         &title,
         ENTRY_POINT,
+        &hidden,
         &resources,
         &html::render(r, Tagger { ixbrl: true }),
     )
@@ -128,6 +144,7 @@ pub fn certificate(r: &AnnualReport) -> Option<String> {
     Some(document(
         &title,
         CERTIFICATE_ENTRY_POINT,
+        "",
         &resources,
         &format!("{header}{body}"),
     ))
@@ -137,6 +154,7 @@ pub fn certificate(r: &AnnualReport) -> Option<String> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::figures::YearFigures;
     use crate::ixbrl_check::{check, check_sums};
     use crate::taxonomy::Taxonomy;
     use crate::testdata::{d, input};
@@ -235,6 +253,273 @@ mod tests {
     }
 
     #[test]
+    fn the_enumerations_are_hidden_and_the_new_issue_is_tagged() {
+        let r = report();
+        let t = Taxonomy::bundled();
+        let doc = annual_report(&r);
+        let header = &doc[doc.find("<ix:header>").unwrap()..doc.find("</ix:header>").unwrap()];
+        for (name, member) in [
+            (
+                "se-cd-base:SprakHandlingUpprattadList",
+                "se-mem-base:SprakSvenskaMember",
+            ),
+            (
+                "se-cd-base:LandForetagetsSateList",
+                "se-mem-base:LandSverigeMember",
+            ),
+            (
+                "se-cd-base:RedovisningsvalutaHandlingList",
+                "se-mem-base:ValutaSvenskaKronorMember",
+            ),
+            (
+                "se-cd-base:BeloppsformatList",
+                "se-mem-base:BeloppsformatNormalformMember",
+            ),
+            (
+                "se-gen-base:FinansiellRapportList",
+                "se-mem-base:FinansiellRapportStyrelsenAvgerArsredovisningMember",
+            ),
+        ] {
+            let fact = format!(
+                "<ix:nonNumeric name=\"{name}\" contextRef=\"period0\">{member}</ix:nonNumeric>"
+            );
+            assert!(header.contains(&fact), "saknar {fact}");
+        }
+        assert!(header.starts_with("<ix:header>\n<ix:hidden>"));
+        let c = check(&doc, ENTRY_POINT, &t);
+        assert!(c.is_ok(), "{:#?}", c.problems);
+        // Aktiekapitalet vid bildandet är en nyemission, i posten och totalt.
+        for name in [
+            "se-gen-base:ForandringEgetKapitalAktiekapitalNyemission",
+            "se-gen-base:ForandringEgetKapitalTotaltNyemission",
+        ] {
+            assert_eq!(c.value(name, "period0"), Some(25_000.0), "{name}");
+        }
+        assert!(!doc.contains("Övriga förändringar"));
+        assert_eq!(
+            c.value("se-gen-base:KassaBankExklRedovisningsmedel", "balans0"),
+            Some(192_499.0)
+        );
+        // En verkställande direktör bland undertecknarna ändrar vem som avger.
+        let mut i = input();
+        i.text.signing.signers[0].role = "Verkställande direktör".into();
+        let vd = AnnualReport::build(i);
+        assert_eq!(
+            html::issuer(&vd).0,
+            "se-mem-base:FinansiellRapportStyrelsenVerkstallandeDirektorenAvgerArsredovisningMember"
+        );
+        assert!(
+            html::render(&vd, Tagger { ixbrl: false })
+                .contains("Styrelsen och verkställande direktören avger följande årsredovisning.")
+        );
+    }
+
+    #[test]
+    fn every_fixed_text_and_enumeration_value_is_the_taxonomys() {
+        let t = Taxonomy::bundled();
+        for (name, text) in html::FIXED_TEXTS {
+            let allowed = t.allowed_values(name).unwrap();
+            assert!(allowed.iter().any(|v| v == text), "{name}: {text:?}");
+        }
+        // Alla tre som kan avge årsredovisningen.
+        for role in ["Styrelseledamot", "Verkställande direktör", "Likvidator"] {
+            let mut i = input();
+            i.text.signing.signers[0].role = role.into();
+            for (name, member) in html::enumerations(&AnnualReport::build(i)) {
+                assert!(
+                    t.allowed_values(name).unwrap().iter().any(|v| v == member),
+                    "{name}: {member}"
+                );
+            }
+        }
+        // Företrädarens roll skrivs som i taxonomin även med små bokstäver.
+        let mut r = report();
+        if let Some(a) = r.input.text.adoption.as_mut() {
+            a.certifier.role = "styrelseledamot".into();
+        }
+        let doc = certificate(&r).unwrap();
+        assert!(doc.contains(">Styrelseledamot</ix:nonNumeric>"), "{doc}");
+        let c = check(&doc, CERTIFICATE_ENTRY_POINT, &t);
+        assert!(c.is_ok(), "{:#?}", c.problems);
+        // En roll som taxonomin inte har stoppas av kontrollen.
+        if let Some(a) = r.input.text.adoption.as_mut() {
+            a.certifier.role = "Ordförande".into();
+        }
+        let c = check(&certificate(&r).unwrap(), CERTIFICATE_ENTRY_POINT, &t);
+        assert!(
+            c.problems.iter().any(|p| p.contains("Ordförande")),
+            "{:#?}",
+            c.problems
+        );
+    }
+
+    /// Andra året: föregående års resultat balanseras, 50 000 kr delas ut,
+    /// 5 000 kr redovisningsmedel, och inventarier på 1210, 1220 och 1250.
+    fn second_year() -> AnnualReport {
+        use crate::equity_changes::EquityEntry;
+        use crate::testdata::{acc, bal, laptop, year};
+        use bok_deklaration::catalog::Catalog;
+        use bok_deklaration::{AccountBalance, AccountMap};
+        let mut machine = laptop(2);
+        machine.details.accounts.asset = acc(1210);
+        machine.details.accounts.accumulated = acc(1219);
+        let mut pc = laptop(3);
+        pc.details.accounts.asset = acc(1250);
+        pc.details.accounts.accumulated = acc(1259);
+        let balances: Vec<AccountBalance> = vec![
+            bal(1220, 10_800_000),
+            bal(1229, -6_000_000),
+            bal(1930, 15_300_000),
+            bal(1990, 500_000),
+            bal(2081, -2_500_000),
+            bal(2091, -11_200_000),
+            bal(2899, -500_000),
+            bal(3001, -10_000_000),
+            bal(7832, 3_600_000),
+        ];
+        let openings = vec![bal(2081, -2_500_000), bal(2099, -16_200_000)];
+        let now = YearFigures::compute(
+            d(2027, 1, 1),
+            d(2027, 12, 31),
+            // Blanketten för 2027 finns inte ännu; fälten är desamma.
+            &Catalog::for_year_end(d(2026, 12, 31)).unwrap(),
+            &AccountMap::ink2r_bas().unwrap(),
+            &crate::equity::EquityMap::bas().unwrap(),
+            &balances,
+            &openings,
+        )
+        .unwrap();
+        let mut i = input();
+        i.years = vec![now, year()];
+        i.first_year = false;
+        i.assets = vec![laptop(1), machine, pc];
+        i.text.multi_year_comment = Some("Försäljningen halverades.".into());
+        i.equity_entries = vec![
+            EquityEntry {
+                lines: vec![(2099, -16_200_000), (2091, 16_200_000)],
+            },
+            EquityEntry {
+                lines: vec![(2091, -5_000_000), (2898, 5_000_000)],
+            },
+            // Utbetalningen rör inte eget kapital och räknas inte.
+            EquityEntry {
+                lines: vec![(2898, -5_000_000), (1930, 5_000_000)],
+            },
+        ];
+        AnnualReport::build(i)
+    }
+
+    #[test]
+    fn a_second_year_tags_the_changes_the_client_funds_and_each_asset_post() {
+        let r = second_year();
+        assert!(r.is_ok(), "{:#?}", r.checks);
+        assert!(r.warnings().is_empty(), "{:#?}", r.warnings());
+        let t = Taxonomy::bundled();
+        let doc = annual_report(&r);
+        let mut c = check(&doc, ENTRY_POINT, &t);
+        check_sums(&mut c, &t);
+        assert!(c.is_ok(), "{:#?}", c.problems);
+        let v = |name: &str, ctx: &str| c.value(&format!("se-gen-base:{name}"), ctx);
+        assert_eq!(
+            v(
+                "ForandringEgetKapitalBalanseratResultatBalanserasNyRakning",
+                "period0"
+            ),
+            Some(162_000.0)
+        );
+        assert_eq!(
+            v(
+                "ForandringEgetKapitalAretsResultatBalanserasNyRakning",
+                "period0"
+            ),
+            Some(-162_000.0)
+        );
+        assert_eq!(
+            v("ForandringEgetKapitalTotaltBalanserasNyRakning", "period0"),
+            Some(0.0)
+        );
+        assert_eq!(
+            v(
+                "ForandringEgetKapitalBalanseratResultatUtdelning",
+                "period0"
+            ),
+            Some(-50_000.0)
+        );
+        assert_eq!(
+            v("ForandringEgetKapitalTotaltUtdelning", "period0"),
+            Some(-50_000.0)
+        );
+        assert_eq!(
+            v("KassaBankExklRedovisningsmedel", "balans0"),
+            Some(153_000.0)
+        );
+        assert_eq!(v("Redovisningsmedel", "balans0"), Some(5_000.0));
+        assert_eq!(v("Redovisningsmedel", "balans1"), Some(0.0));
+        assert_eq!(
+            v(
+                "MaskinerAndraTekniskaAnlaggningarAnskaffningsvarden",
+                "balans0"
+            ),
+            Some(36_000.0)
+        );
+        assert_eq!(
+            v("MaskinerAndraTekniskaAnlaggningar", "balans0"),
+            Some(16_000.0)
+        );
+        // 1220 och 1250 är samma post: en tabell och ett värde per begrepp.
+        assert_eq!(
+            v(
+                "InventarierVerktygInstallationerAnskaffningsvarden",
+                "balans0"
+            ),
+            Some(72_000.0)
+        );
+        assert_eq!(
+            v(
+                "InventarierVerktygInstallationerAnskaffningsvarden",
+                "balans1"
+            ),
+            Some(72_000.0)
+        );
+        assert_eq!(
+            v(
+                "InventarierVerktygInstallationerForandringAvskrivningarAretsAvskrivningar",
+                "period0"
+            ),
+            Some(24_000.0)
+        );
+        assert_eq!(
+            v("InventarierVerktygInstallationer", "balans0"),
+            Some(32_000.0)
+        );
+        assert!(doc.contains("<h4>Inventarier, verktyg och installationer (1220, 1250)</h4>"));
+        assert!(doc.contains("<h4>Maskiner och andra tekniska anläggningar (1210)</h4>"));
+        assert!(doc.contains("<td>Balanseras i ny räkning</td>"));
+        assert!(doc.contains("<td>Utdelning</td>"));
+        let plain = visible(&html::render(&r, Tagger { ixbrl: false }));
+        let tagged = visible(&html::render(&r, Tagger { ixbrl: true }));
+        assert_eq!(plain, tagged);
+    }
+
+    #[test]
+    fn an_unclassified_change_and_an_untaggable_note_are_warned_about() {
+        let mut i = input();
+        i.equity_entries.clear();
+        let mut patent = crate::testdata::laptop(2);
+        patent.details.accounts.asset = crate::testdata::acc(1310);
+        i.assets.push(patent);
+        let r = AnnualReport::build(i);
+        let w = r.warnings().join("\n");
+        assert!(w.contains("kunde inte föras till ett slag"), "{w}");
+        assert!(w.contains("hör inte till någon post"), "{w}");
+        let doc = annual_report(&r);
+        assert!(doc.contains("<td>Övriga förändringar</td>"));
+        // Det otaggade står kvar synligt, och filen är ändå giltig.
+        let c = check(&doc, ENTRY_POINT, &Taxonomy::bundled());
+        assert!(c.is_ok(), "{:#?}", c.problems);
+    }
+
+    #[test]
     fn html_and_ixbrl_show_the_same() {
         let r = report();
         let plain = visible(&html::render(&r, Tagger { ixbrl: false }));
@@ -253,6 +538,7 @@ mod tests {
         assert!(c.is_ok(), "{:#?}", c.problems);
         for needle in [
             "Jag intygar att resultaträkningen och balansräkningen har fastställts på årsstämma</ix:nonNumeric>",
+            "<ix:nonNumeric name=\"se-comp-base:IntygandeOriginalInnehall\" contextRef=\"intyg\">Jag intygar att innehållet i dessa elektroniska handlingar överensstämmer med originalen och att originalen undertecknats av samtliga personer som enligt lag ska underteckna dessa.</ix:nonNumeric>",
             "name=\"se-comp-base:Arsstamma\" contextRef=\"intyg\">2027-05-20<",
             "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition.",
             "name=\"se-comp-base:UnderskriftFaststallelseintygForetradareTilltalsnamn\" contextRef=\"period0\">Kim<",

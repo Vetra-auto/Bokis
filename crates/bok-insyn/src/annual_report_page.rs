@@ -33,7 +33,7 @@ pub(crate) fn annual_report(i: &Insyn, y: &FiscalYear) -> Result<String> {
             }
             b.push_str("</ul>\n");
             for w in report.warnings() {
-                writeln!(b, "<p class=\"notis varning\">{}</p>", esc(w))?;
+                writeln!(b, "<p class=\"notis varning\">{}</p>", esc(&w))?;
             }
             writeln!(
                 b,

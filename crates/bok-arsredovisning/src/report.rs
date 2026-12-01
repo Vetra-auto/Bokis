@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 use bok_core::AccountNumber;
 use bok_inventarier::Asset;
 
-use crate::equity::{self, RESTRICTED};
+use crate::equity::{self, EquityMap, RESTRICTED};
+use crate::equity_changes::{self, ChangeKind, EquityEntry};
 use crate::figures::YearFigures;
 use crate::notes::{self, Note};
 use crate::text::ReportText;
@@ -37,6 +38,9 @@ pub struct ReportInput {
     pub text: ReportText,
     /// Är det bolagets första räkenskapsår?
     pub first_year: bool,
+    /// Årets verifikationer som rör eget kapital (2080–2099), utom ingående
+    /// balanser, för förändringarna i eget kapital per slag.
+    pub equity_entries: Vec<EquityEntry>,
 }
 
 /// En kontroll av årsredovisningen.
@@ -55,9 +59,11 @@ pub struct EquityChange {
     pub post: &'static str,
     /// Belopp vid årets ingång.
     pub opening: i64,
-    /// Övriga förändringar under året: resultatdisposition, nyemission,
-    /// aktieägartillskott och utdelning.
+    /// Förändringar under året utöver årets resultat: resultatdisposition,
+    /// nyemission, aktieägartillskott, utdelning med mera.
     pub other: i64,
+    /// Samma förändringar per slag; summan är `other`.
+    pub changes: Vec<(ChangeKind, i64)>,
     /// Årets resultat (bara för posten Årets resultat).
     pub result: i64,
     /// Belopp vid årets utgång.
@@ -98,24 +104,34 @@ impl AnnualReport {
         let current = &input.years[0];
         let result_kr = current.result_kr();
         let posts: Vec<&'static str> = equity::posts().collect();
+        let result_of = |i: usize| {
+            if i == equity::YEAR_RESULT {
+                result_kr
+            } else {
+                0
+            }
+        };
+        let other_kr: Vec<i64> = (0..posts.len())
+            .map(|i| current.equity_kr[i] - current.opening_equity_kr[i] - result_of(i))
+            .collect();
+        let split = match EquityMap::bas() {
+            Ok(map) => equity_changes::split(&input.equity_entries, &map, &other_kr),
+            Err(_) => other_kr
+                .iter()
+                .map(|o| vec![(ChangeKind::Other, *o)])
+                .collect(),
+        };
         let equity_changes: Vec<EquityChange> = posts
             .iter()
             .enumerate()
-            .map(|(i, post)| {
-                let opening = current.opening_equity_kr[i];
-                let closing = current.equity_kr[i];
-                let result = if i == equity::YEAR_RESULT {
-                    result_kr
-                } else {
-                    0
-                };
-                EquityChange {
-                    post,
-                    opening,
-                    other: closing - opening - result,
-                    result,
-                    closing,
-                }
+            .zip(split)
+            .map(|((i, post), changes)| EquityChange {
+                post,
+                opening: current.opening_equity_kr[i],
+                other: other_kr[i],
+                changes,
+                result: result_of(i),
+                closing: current.equity_kr[i],
             })
             .filter(|c| c.opening != 0 || c.other != 0 || c.result != 0 || c.closing != 0)
             .collect();
@@ -226,7 +242,11 @@ impl AnnualReport {
                 .iter()
                 .find(|x| x.number == n)
                 .map(|x| match &x.body {
-                    notes::NoteBody::Assets(rows) => rows.iter().map(|r| r.book_value()).sum(),
+                    notes::NoteBody::Assets(rows) => rows
+                        .iter()
+                        .filter(|r| r.is_tangible())
+                        .map(|r| r.book_value())
+                        .sum(),
                     notes::NoteBody::Text(_) | notes::NoteBody::Employees(_) => 0,
                 })
                 .unwrap_or(0);
@@ -256,8 +276,39 @@ impl AnnualReport {
 
     /// Upplysningar från kontokopplingen som granskaren bör se, men som inte
     /// stoppar årsredovisningen.
-    pub fn warnings(&self) -> &[String] {
-        &self.current().warnings
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = self.current().warnings.clone();
+        let other: i64 = self
+            .equity_changes
+            .iter()
+            .flat_map(|c| &c.changes)
+            .filter(|(k, _)| *k == ChangeKind::Other)
+            .map(|(_, v)| v.abs())
+            .sum();
+        if other != 0 {
+            out.push(format!(
+                "Förändringar i eget kapital på sammanlagt {} kr kunde inte föras till ett slag \
+                 (nyemission, utdelning, aktieägartillskott, balansering i ny räkning …) ur årets \
+                 verifikationer. De visas som övriga förändringar och taggas inte i iXBRL-filen, \
+                 eftersom taxonomin för K2 saknar begrepp för det.",
+                crate::amounts::kr_text(other)
+            ));
+        }
+        for c in &self.equity_changes {
+            for (k, v) in &c.changes {
+                if *k != ChangeKind::Other && *v != 0 && k.concept(c.post).is_none() {
+                    out.push(format!(
+                        "{} på {} kr i posten {} har inget begrepp i taxonomin och taggas inte i \
+                         iXBRL-filen.",
+                        k.title(),
+                        crate::amounts::kr_text(*v),
+                        c.post
+                    ));
+                }
+            }
+        }
+        out.extend(notes::untagged_asset_warnings(&self.notes));
+        out
     }
 }
 
@@ -298,6 +349,25 @@ mod tests {
                 ("Aktiekapital", 0, 25_000, 25_000),
                 ("Årets resultat", 0, 0, 162_000)
             ]
+        );
+        // Aktiekapitalet vid bildandet är en nyemission.
+        assert_eq!(
+            r.equity_changes[0].changes,
+            vec![(ChangeKind::NewIssue, 25_000)]
+        );
+        assert!(r.warnings().is_empty(), "{:?}", r.warnings());
+        // Utan verifikationerna går förändringen inte att föra till ett slag.
+        let mut without = input();
+        without.equity_entries.clear();
+        let w = AnnualReport::build(without);
+        assert_eq!(
+            w.equity_changes[0].changes,
+            vec![(ChangeKind::Other, 25_000)]
+        );
+        assert!(
+            w.warnings().iter().any(|x| x.contains("25\u{a0}000 kr")),
+            "{:?}",
+            w.warnings()
         );
     }
 

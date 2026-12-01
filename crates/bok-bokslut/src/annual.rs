@@ -1,15 +1,18 @@
 //! Årsredovisningens indata ur lagret: räkenskapsåret och upp till tre
-//! föregående år, ingående eget kapital, inventarieregistret, kontonamnen och
-//! styrelsens texter.
+//! föregående år, ingående eget kapital, årets verifikationer mot eget
+//! kapital, inventarieregistret, kontonamnen och styrelsens texter.
 //!
 //! Räkningen och uppställningen finns i `bok-arsredovisning`; här hämtas
 //! bara det som behövs ur bokföringen.
 
 use std::collections::BTreeMap;
 
-use bok_arsredovisning::{AnnualReport, EquityMap, ReportInput, ReportText, YearFigures};
+use bok_arsredovisning::{
+    AnnualReport, EquityEntry, EquityMap, ReportInput, ReportText, YearFigures,
+};
 use bok_deklaration::catalog::Catalog;
 use bok_deklaration::{AccountBalance, AccountMap};
+use bok_store::bok_core::Series;
 use bok_store::{FiscalYear, Store};
 
 use crate::{ClosingError, Result};
@@ -55,6 +58,28 @@ pub fn text(store: &Store, year: &FiscalYear) -> Result<ReportText> {
         .map_err(|e| ClosingError::Invalid(e.to_string()))
 }
 
+/// Årets verifikationer som rör eget kapital (2080–2099), utom ingående
+/// balanser (serie I), med alla sina rader: kredit positivt.
+fn equity_entries(store: &Store, year: &FiscalYear) -> Result<Vec<EquityEntry>> {
+    Ok(store
+        .journal(year.id)?
+        .into_iter()
+        .filter(|v| v.reference.series != Series::I)
+        .filter(|v| {
+            v.lines
+                .iter()
+                .any(|l| (2080..=2099).contains(&i64::from(l.account)))
+        })
+        .map(|v| EquityEntry {
+            lines: v
+                .lines
+                .iter()
+                .map(|l| (i64::from(l.account), l.credit.ore() - l.debit.ore()))
+                .collect(),
+        })
+        .collect())
+}
+
 /// Indata för räkenskapsårets årsredovisning.
 pub fn report_input(store: &Store, year: &FiscalYear, text: ReportText) -> Result<ReportInput> {
     let company = store.company()?;
@@ -87,6 +112,7 @@ pub fn report_input(store: &Store, year: &FiscalYear, text: ReportText) -> Resul
         account_names,
         text,
         first_year,
+        equity_entries: equity_entries(store, year)?,
     })
 }
 

@@ -97,5 +97,9 @@ pub(crate) fn input() -> ReportInput {
         )]),
         text: ReportText::from_json(crate::text::tests::example()).unwrap(),
         first_year: true,
+        // Aktiekapitalet vid bildandet.
+        equity_entries: vec![crate::equity_changes::EquityEntry {
+            lines: vec![(1930, -2_500_000), (2081, 2_500_000)],
+        }],
     }
 }

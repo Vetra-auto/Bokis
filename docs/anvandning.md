@@ -335,8 +335,31 @@ fastställelseintyget som eget dokument enligt Bolagsverkets taxonomi (2020-12-0
 texterna är desamma som i HTML-versionen; samma renderare skriver båda. Filerna kontrolleras först
 mot taxonomins elementlista (`crates/bok-arsredovisning/data/k2-element.txt`): välformad XML,
 kända och icke-abstrakta begrepp, rätt kontexter och enheter, och att balansräkningen balanserar och
-resultatet stämmer. Bolagsverket validerar mer vid inlämningen, och inlämningen gör företaget själv;
-Bokis skickar inget.
+resultatet stämmer. Fasta texter och värdelistor prövas mot taxonomins egna värden
+(`crates/bok-arsredovisning/data/k2-varden.txt`, uttagna ur taxonomipaketet med
+`scripts/taxonomi-varden.py`). Bolagsverket validerar mer vid inlämningen, och inlämningen gör
+företaget själv; Bokis skickar inget.
+
+Det som taggas utöver räkningarna:
+
+- **Värdelistorna**, dolda i filen: svenska, svenska kronor, normalform (hela kronor), säte i
+  Sverige, och vem som avger årsredovisningen: styrelsen, styrelsen och verkställande direktören
+  (när någon som skriver under har rollen Verkställande direktör) eller likvidatorn. Meningen på
+  försättsbladet följer samma val.
+- **Fastställelseintyget** med taxonomins fasta texter ordagrant, också intygandet att de
+  elektroniska handlingarna överensstämmer med originalen.
+- **Förändringar i eget kapital per slag**: nyemission, fondemission, erhållna och återbetalda
+  aktieägartillskott, utdelning, balansering i ny räkning och förändring av reservfond, ur årets
+  verifikationer mot 2080–2099 och deras motkonton. Taxonomin för K2 har inget begrepp för
+  "övriga förändringar"; det som inte går att föra till ett slag visas under den rubriken, taggas
+  inte och ger en varning.
+- **Anläggningsnoten per post** med taxonomins BAS-referenser: till exempel Inventarier, verktyg och
+  installationer (122x, 125x–126x), Maskiner och andra tekniska anläggningar (121x, 123x–124x),
+  Byggnader och mark, Förbättringsutgifter på annans fastighet och immateriella poster. Konton i
+  samma post summeras i en tabell. Poster som K2 inte har not för, och konton utan post, visas men
+  taggas inte och ger en varning.
+- **Kassa och bank** utan redovisningsmedel; har bolaget redovisningsmedel (199x) står de på en
+  egen rad, eftersom taxonomin har var sitt begrepp för dem.
 
 Undertecknarnas namn delas i tilltalsnamn och efternamn vid sista mellanslaget; ange
 `"tilltalsnamn"` och `"efternamn"` i texterna om det inte stämmer. Rollen i fastställelseintyget

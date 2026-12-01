@@ -107,6 +107,7 @@ pub fn balance(title: &str) -> Option<Concept> {
         "Kortfristiga fordringar" => "se-gen-base:KortfristigaFordringar",
         "Kortfristiga placeringar" => "se-gen-base:KortfristigaPlaceringar",
         "Kassa och bank" => "se-gen-base:KassaBankExklRedovisningsmedel",
+        "Redovisningsmedel" => "se-gen-base:Redovisningsmedel",
         "Summa omsättningstillgångar" => "se-gen-base:Omsattningstillgangar",
         "SUMMA TILLGÅNGAR" => "se-gen-base:Tillgangar",
         "Aktiekapital" => "se-gen-base:Aktiekapital",
@@ -130,12 +131,6 @@ pub fn balance(title: &str) -> Option<Concept> {
         "SUMMA EGET KAPITAL OCH SKULDER" => "se-gen-base:EgetKapitalSkulder",
         _ => return None,
     }))
-}
-
-/// Sant om tillgångskontot hör till posten Inventarier, verktyg och
-/// installationer (BAS 122x), vars not har egna begrepp.
-pub fn is_equipment_account(account: i64) -> bool {
-    (1220..=1229).contains(&account)
 }
 
 #[cfg(test)]
@@ -194,6 +189,7 @@ mod tests {
                         "SUMMA TILLGÅNGAR",
                         "SUMMA EGET KAPITAL OCH SKULDER",
                         "Summa eget kapital",
+                        crate::layout::CLIENT_FUNDS,
                     ])
                     .filter_map(balance),
             );

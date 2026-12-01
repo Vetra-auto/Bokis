@@ -31,8 +31,10 @@
 //! - [`ixbrl_check`] – kontrollen utan nät.
 
 pub mod amounts;
+pub mod asset_posts;
 pub mod concepts;
 pub mod equity;
+pub mod equity_changes;
 pub mod figures;
 pub mod html;
 pub mod ixbrl;
@@ -47,6 +49,7 @@ pub mod text;
 mod testdata;
 
 pub use equity::EquityMap;
+pub use equity_changes::{ChangeKind, EquityEntry};
 pub use figures::YearFigures;
 pub use report::{AnnualReport, Check, ReportInput};
 pub use text::ReportText;

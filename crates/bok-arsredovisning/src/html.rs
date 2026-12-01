@@ -18,12 +18,14 @@ use std::fmt::Write as _;
 use chrono::{Datelike, NaiveDate};
 
 use crate::amounts::kr_text;
+use crate::asset_posts;
 use crate::concepts::{self, Concept};
 use crate::equity;
+use crate::equity_changes::ChangeKind;
 use crate::figures::YearFigures;
 use crate::layout::{
-    ASSETS, EQUITY_AND_LIABILITIES, INCOME_STATEMENT, LIABILITIES, Show, TANGIBLE, TOTAL_ASSETS,
-    TOTAL_EQUITY_AND_LIABILITIES,
+    ASSETS, CASH, CLIENT_FUNDS, EQUITY_AND_LIABILITIES, INCOME_STATEMENT, LIABILITIES, Show,
+    TANGIBLE, TOTAL_ASSETS, TOTAL_EQUITY_AND_LIABILITIES,
 };
 use crate::notes::{NoteBody, paragraphs};
 use crate::report::AnnualReport;
@@ -98,6 +100,119 @@ pub fn opening_ctx(r: &AnnualReport) -> String {
     }
 }
 
+/// Intygandet att resultat- och balansräkningen har fastställts
+/// (`FaststallelseType` i se-comp-base 2020-12-01, ordagrant).
+pub const ADOPTED: &str =
+    "Jag intygar att resultaträkningen och balansräkningen har fastställts på årsstämma";
+/// Årsstämman godkände förslaget till vinstdisposition.
+pub const APPROVED_PROFIT: &str =
+    "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition.";
+/// Årsstämman godkände förslaget till behandling av ansamlad förlust.
+pub const APPROVED_LOSS: &str =
+    "Årsstämman beslöt att godkänna styrelsens förslag till behandling av ansamlad förlust.";
+/// Årsstämman godkände inte förslaget till vinstdisposition.
+pub const REJECTED_PROFIT: &str =
+    "Årsstämman beslöt att inte godkänna styrelsens förslag till vinstdisposition.";
+/// Årsstämman godkände inte förslaget till behandling av ansamlad förlust.
+pub const REJECTED_LOSS: &str =
+    "Årsstämman beslöt att inte godkänna styrelsens förslag till behandling av ansamlad förlust.";
+/// Intygandet att de elektroniska handlingarna överensstämmer med originalen
+/// (`IntygandeOriginalInnehallType` i se-comp-base 2020-12-01, ordagrant).
+pub const ORIGINAL_CONTENT: &str = "Jag intygar att innehållet i dessa elektroniska handlingar \
+    överensstämmer med originalen och att originalen undertecknats av samtliga personer som \
+    enligt lag ska underteckna dessa.";
+
+/// Begreppen och de fasta texter som fastställelseintyget använder.
+pub const FIXED_TEXTS: [(&str, &str); 6] = [
+    ("se-comp-base:FaststallelseResultatBalansrakning", ADOPTED),
+    (
+        "se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag",
+        APPROVED_PROFIT,
+    ),
+    (
+        "se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag",
+        APPROVED_LOSS,
+    ),
+    (
+        "se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag",
+        REJECTED_PROFIT,
+    ),
+    (
+        "se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag",
+        REJECTED_LOSS,
+    ),
+    ("se-comp-base:IntygandeOriginalInnehall", ORIGINAL_CONTENT),
+];
+
+/// Vem som avger årsredovisningen: domänmedlemmen i
+/// `se-gen-base:FinansiellRapportList` och meningen på försättsbladet.
+/// Styrelsen och den verkställande direktören när någon som skriver under är
+/// verkställande direktör (ÅRL 2 kap. 7 §), likvidatorn när någon är
+/// likvidator, annars styrelsen.
+pub fn issuer(r: &AnnualReport) -> (&'static str, &'static str) {
+    let has = |role: &str| {
+        r.input
+            .text
+            .signing
+            .signers
+            .iter()
+            .any(|s| s.role.trim().eq_ignore_ascii_case(role))
+    };
+    if has("Likvidator") {
+        (
+            "se-mem-base:FinansiellRapportLikvidatornAvgerArsredovisningMember",
+            "Likvidatorn avger följande årsredovisning.",
+        )
+    } else if has("Verkställande direktör") {
+        (
+            "se-mem-base:FinansiellRapportStyrelsenVerkstallandeDirektorenAvgerArsredovisningMember",
+            "Styrelsen och verkställande direktören avger följande årsredovisning.",
+        )
+    } else {
+        (
+            "se-mem-base:FinansiellRapportStyrelsenAvgerArsredovisningMember",
+            "Styrelsen avger följande årsredovisning.",
+        )
+    }
+}
+
+/// Årsredovisningens värdelistor (Extensible Enumerations 1.0): begrepp och
+/// domänmedlem. Handlingen är upprättad på svenska, i svenska kronor och i
+/// normalform (hela kronor, K2 punkt 3.9), av ett aktiebolag med säte i
+/// Sverige, och avges av den som [`issuer`] anger.
+pub fn enumerations(r: &AnnualReport) -> [(&'static str, &'static str); 5] {
+    [
+        (
+            "se-cd-base:SprakHandlingUpprattadList",
+            "se-mem-base:SprakSvenskaMember",
+        ),
+        (
+            "se-cd-base:LandForetagetsSateList",
+            "se-mem-base:LandSverigeMember",
+        ),
+        (
+            "se-cd-base:RedovisningsvalutaHandlingList",
+            "se-mem-base:ValutaSvenskaKronorMember",
+        ),
+        (
+            "se-cd-base:BeloppsformatList",
+            "se-mem-base:BeloppsformatNormalformMember",
+        ),
+        ("se-gen-base:FinansiellRapportList", issuer(r).0),
+    ]
+}
+
+/// En text skriven som taxonomins tillåtna värde när den bara skiljer sig i
+/// stora och små bokstäver, till exempel "styrelseledamot".
+fn allowed_spelling(name: &str, text: &str) -> String {
+    let t = text.trim();
+    crate::taxonomy::Taxonomy::shared()
+        .allowed_values(name)
+        .and_then(|list| list.iter().find(|v| v.to_lowercase() == t.to_lowercase()))
+        .cloned()
+        .unwrap_or_else(|| t.to_string())
+}
+
 /// Skriver det synliga, med iXBRL-taggar när `ixbrl` är sant.
 #[derive(Debug, Clone, Copy)]
 pub struct Tagger {
@@ -125,15 +240,23 @@ impl Tagger {
     /// negativa); taggen får faktavärdet enligt begreppets saldotyp, med
     /// `sign="-"` när det är negativt, och minustecknet står utanför taggen.
     pub fn amount(self, displayed: i64, tag: Option<(Concept, &str)>) -> String {
-        let Some((c, ctx)) = tag.filter(|_| self.ixbrl) else {
+        match tag {
+            Some((c, ctx)) => self.amount_as(displayed, c.name, c.negate, ctx),
+            None => kr_text(displayed),
+        }
+    }
+
+    /// Ett belopp i kronor med ett begrepp vars namn räknas fram (till
+    /// exempel anläggningsnoternas). `negate` som i [`Concept`].
+    pub fn amount_as(self, displayed: i64, name: &str, negate: bool, ctx: &str) -> String {
+        if !self.ixbrl {
             return kr_text(displayed);
-        };
-        let fact = if c.negate { -displayed } else { displayed };
+        }
+        let fact = if negate { -displayed } else { displayed };
         format!(
-            "{}<ix:nonFraction name=\"{}\" contextRef=\"{ctx}\" unitRef=\"SEK\" decimals=\"INF\" \
+            "{}<ix:nonFraction name=\"{name}\" contextRef=\"{ctx}\" unitRef=\"SEK\" decimals=\"INF\" \
              scale=\"0\" format=\"ixt:numspacecomma\"{}>{}</ix:nonFraction>",
             if displayed < 0 { "\u{2212}" } else { "" },
-            c.name,
             if fact < 0 { " sign=\"-\"" } else { "" },
             kr_plain(displayed.unsigned_abs())
         )
@@ -345,16 +468,38 @@ fn balance_sheet(r: &AnnualReport, t: Tagger, out: &mut String) {
                 out.push_str(&row("rubrik", h, None, None, then_none.clone()));
             }
             for (j, (title, _)) in g.posts.iter().enumerate() {
-                if visible[j] {
-                    let note = (*title == TANGIBLE).then_some(r.asset_note).flatten();
+                if !visible[j] {
+                    continue;
+                }
+                let note = (*title == TANGIBLE).then_some(r.asset_note).flatten();
+                if *title == CASH {
+                    // Taxonomin skiljer kassa och bank (191x–198x) från
+                    // redovisningsmedel (199x); posten delas när det finns sådana.
                     out.push_str(&line(
                         "",
                         title,
                         note,
-                        y.assets_kr[k + j],
-                        p.map(|p| p.assets_kr[k + j]),
+                        y.assets_kr[k + j] - y.client_funds_kr,
+                        p.map(|p| p.assets_kr[k + j] - p.client_funds_kr),
                     ));
+                    if y.client_funds_kr != 0 || p.is_some_and(|p| p.client_funds_kr != 0) {
+                        out.push_str(&line(
+                            "",
+                            CLIENT_FUNDS,
+                            None,
+                            y.client_funds_kr,
+                            p.map(|p| p.client_funds_kr),
+                        ));
+                    }
+                    continue;
                 }
+                out.push_str(&line(
+                    "",
+                    title,
+                    note,
+                    y.assets_kr[k + j],
+                    p.map(|p| p.assets_kr[k + j]),
+                ));
             }
             if let Some(sum) = g.sum {
                 let s_now: i64 = y.assets_kr[range.clone()].iter().sum();
@@ -571,15 +716,35 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
                 Some((plain("se-gen-base:EgetKapital"), &opening)),
             ),
         );
-        tr(
-            "Övriga förändringar under året",
-            "",
-            r.equity_changes
+        let amount_of = |c: &crate::report::EquityChange, k: ChangeKind| -> i64 {
+            c.changes
                 .iter()
-                .map(|c| t.amount(c.other, None))
-                .collect(),
-            t.amount(total(|c| c.other), None),
-        );
+                .filter(|(kind, _)| *kind == k)
+                .map(|(_, v)| v)
+                .sum()
+        };
+        for kind in ChangeKind::ALL {
+            if !r.equity_changes.iter().any(|c| amount_of(c, kind) != 0) {
+                continue;
+            }
+            tr(
+                kind.title(),
+                "",
+                r.equity_changes
+                    .iter()
+                    .map(|c| {
+                        t.amount(
+                            amount_of(c, kind),
+                            kind.concept(c.post).map(|n| (plain(n), p0.as_str())),
+                        )
+                    })
+                    .collect(),
+                t.amount(
+                    r.equity_changes.iter().map(|c| amount_of(c, kind)).sum(),
+                    kind.total_concept().map(|n| (plain(n), p0.as_str())),
+                ),
+            );
+        }
         tr(
             "Årets resultat",
             "",
@@ -615,8 +780,16 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
                 Some((plain("se-gen-base:EgetKapital"), &b0)),
             ),
         );
-        out.push_str("</table>\n<p>Övriga förändringar är till exempel aktiekapital vid bildandet, \
-            nyemission, aktieägartillskott, utdelning och föregående års resultatdisposition.</p>\n");
+        out.push_str("</table>\n");
+        if r.equity_changes
+            .iter()
+            .any(|c| amount_of(c, ChangeKind::Other) != 0)
+        {
+            out.push_str(
+                "<p>Övriga förändringar är det som inte har kunnat föras till ett slag ur årets \
+                 verifikationer.</p>\n",
+            );
+        }
     }
 
     out.push_str("<h3>Resultatdisposition</h3>\n<p>Till årsstämmans förfogande står följande medel (kr):</p>\n<table>\n");
@@ -686,46 +859,6 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
     );
 }
 
-/// Begreppen i anläggningsnoten för inventarier, verktyg och installationer.
-const EQUIPMENT: [(&str, &str); 9] = [
-    (
-        "Ingående anskaffningsvärden",
-        "se-gen-base:InventarierVerktygInstallationerAnskaffningsvarden",
-    ),
-    (
-        "Inköp",
-        "se-gen-base:InventarierVerktygInstallationerForandringAnskaffningsvardenInkop",
-    ),
-    (
-        "Avyttringar och utrangeringar",
-        "se-gen-base:InventarierVerktygInstallationerForandringAnskaffningsvardenForsaljningarUtrangeringar",
-    ),
-    (
-        "Utgående anskaffningsvärden",
-        "se-gen-base:InventarierVerktygInstallationerAnskaffningsvarden",
-    ),
-    (
-        "Ingående avskrivningar",
-        "se-gen-base:InventarierVerktygInstallationerAvskrivningar",
-    ),
-    (
-        "Återförda avskrivningar på avyttringar och utrangeringar",
-        "se-gen-base:InventarierVerktygInstallationerForandringAvskrivningarAterfordaAvskrivningarForsaljningarRespUtrangeringar",
-    ),
-    (
-        "Årets avskrivningar",
-        "se-gen-base:InventarierVerktygInstallationerForandringAvskrivningarAretsAvskrivningar",
-    ),
-    (
-        "Utgående avskrivningar",
-        "se-gen-base:InventarierVerktygInstallationerAvskrivningar",
-    ),
-    (
-        "Redovisat värde",
-        "se-gen-base:InventarierVerktygInstallationer",
-    ),
-];
-
 fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
     let p0 = period_ctx(0);
     let b0 = balance_ctx(0);
@@ -755,34 +888,35 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
             }
             NoteBody::Assets(rows) => {
                 for a in rows {
-                    let tagged = concepts::is_equipment_account(i64::from(a.account));
+                    let accounts: Vec<String> =
+                        a.accounts.iter().map(ToString::to_string).collect();
                     let _ = writeln!(
                         out,
                         "<h4>{} ({})</h4>\n<table><tr><th>Belopp i kr</th><th class=\"b\">{}</th></tr>",
                         esc(&a.name),
-                        a.account,
+                        accounts.join(", "),
                         r.current().end
                     );
                     // Anskaffningsvärdena är debetbegrepp, avskrivningarna
                     // kreditbegrepp som visas negativa: deras faktavärden vänds.
-                    let values = [
-                        ("", a.opening_cost, false, opening.as_str()),
-                        ("", a.purchases, false, p0.as_str()),
-                        ("", -a.disposals, false, p0.as_str()),
-                        ("summa", a.closing_cost(), false, b0.as_str()),
-                        ("", a.opening_depreciation, true, opening.as_str()),
-                        ("", a.disposed_depreciation, true, p0.as_str()),
-                        ("", a.year_depreciation, true, p0.as_str()),
-                        ("summa", a.closing_depreciation(), true, b0.as_str()),
-                        ("total", a.book_value(), false, b0.as_str()),
-                    ];
-                    for ((title, name), (class, v, negate, ctx)) in EQUIPMENT.iter().zip(values) {
-                        let tag = tagged.then_some((Concept { name, negate }, ctx));
+                    for (row, ((title, _), v)) in
+                        asset_posts::ROWS.iter().zip(a.values()).enumerate()
+                    {
+                        let (class, ctx) = match row {
+                            0 | 4 => ("", opening.as_str()),
+                            3 | 7 => ("summa", b0.as_str()),
+                            8 => ("total", b0.as_str()),
+                            _ => ("", p0.as_str()),
+                        };
+                        let cell = match a.post.and_then(|p| asset_posts::concept(p, row)) {
+                            Some(name) => t.amount_as(v, &name, (4..=7).contains(&row), ctx),
+                            None => t.amount(v, None),
+                        };
                         let _ = writeln!(
                             out,
                             "<tr class=\"{class}\"><td>{}</td><td class=\"b\">{}</td></tr>",
                             esc(title),
-                            t.amount(v, tag)
+                            cell
                         );
                     }
                     out.push_str("</table>\n");
@@ -851,7 +985,7 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
         t.text(
             "se-comp-base:FaststallelseResultatBalansrakning",
             i0,
-            "Jag intygar att resultaträkningen och balansräkningen har fastställts på årsstämma"
+            ADOPTED
         ),
         t.date("se-comp-base:Arsstamma", i0, a.meeting)
     );
@@ -860,21 +994,13 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
         None => out.push_str(&t.text(
             "se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag",
             i0,
-            if loss {
-                "Årsstämman beslöt att godkänna styrelsens förslag till behandling av ansamlad förlust."
-            } else {
-                "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition."
-            },
+            if loss { APPROVED_LOSS } else { APPROVED_PROFIT },
         )),
         Some(d) => {
             out.push_str(&t.text(
                 "se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag",
                 i0,
-                if loss {
-                    "Årsstämman beslöt att inte godkänna styrelsens förslag till behandling av ansamlad förlust."
-                } else {
-                    "Årsstämman beslöt att inte godkänna styrelsens förslag till vinstdisposition."
-                },
+                if loss { REJECTED_LOSS } else { REJECTED_PROFIT },
             ));
             out.push(' ');
             out.push_str(&t.text(
@@ -894,7 +1020,16 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
     };
     let _ = write!(
         out,
-        "</p>\n<p>{} den {date}</p>\n<div class=\"underskrift\">{} {}<br/>{}</div>\n</section>\n",
+        "</p>\n<p>{}</p>\n",
+        t.text(
+            "se-comp-base:IntygandeOriginalInnehall",
+            i0,
+            ORIGINAL_CONTENT
+        )
+    );
+    let _ = write!(
+        out,
+        "<p>{} den {date}</p>\n<div class=\"underskrift\">{} {}<br/>{}</div>\n</section>\n",
         esc(s.place.trim()),
         t.text(
             "se-comp-base:UnderskriftFaststallelseintygForetradareTilltalsnamn",
@@ -909,7 +1044,10 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
         t.text(
             "se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll",
             &p0,
-            &esc(a.certifier.role.trim())
+            &esc(&allowed_spelling(
+                "se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll",
+                &a.certifier.role
+            ))
         ),
     );
     Some(out)
@@ -934,7 +1072,7 @@ pub fn render(r: &AnnualReport, t: Tagger) -> String {
     let _ = writeln!(
         out,
         "<div class=\"forsatt\"><h1>Årsredovisning för {}</h1>\n<p>{}</p>\n\
-         <p>Räkenskapsåret {} – {}</p>\n<p>Styrelsen avger följande årsredovisning.</p></div>",
+         <p>Räkenskapsåret {} – {}</p>\n<p>{}</p></div>",
         t.text(
             "se-cd-base:ForetagetsNamn",
             &p0,
@@ -946,7 +1084,8 @@ pub fn render(r: &AnnualReport, t: Tagger) -> String {
             &esc(&r.input.org_number)
         ),
         t.date("se-cd-base:RakenskapsarForstaDag", &p0, y.start),
-        t.date("se-cd-base:RakenskapsarSistaDag", &p0, y.end)
+        t.date("se-cd-base:RakenskapsarSistaDag", &p0, y.end),
+        issuer(r).1
     );
     management_report(r, t, &mut out);
     income_statement(r, t, &mut out);

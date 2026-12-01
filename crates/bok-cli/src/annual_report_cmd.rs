@@ -65,7 +65,7 @@ fn print_checks(report: &AnnualReport) -> bool {
         }
     }
     for w in report.warnings() {
-        println!("Obs: {}", crate::render::safe(w));
+        println!("Obs: {}", crate::render::safe(&w));
     }
     report.is_ok()
 }

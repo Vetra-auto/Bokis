@@ -80,7 +80,12 @@ impl EquityMap {
     }
 
     fn post_of(&self, account: AccountNumber) -> Option<usize> {
-        let n = u16::try_from(i64::from(account)).ok()?;
+        self.post_of_number(i64::from(account))
+    }
+
+    /// Posten (plats i [`posts`]) som kontot hör till, om något.
+    pub fn post_of_number(&self, account: i64) -> Option<usize> {
+        let n = u16::try_from(account).ok()?;
         self.accounts.iter().position(|list| list.contains(&n))
     }
 

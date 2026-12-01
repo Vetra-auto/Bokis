@@ -8,6 +8,8 @@
 //!   abstrakt och är numerisk när den taggas som belopp,
 //! - att kontexten finns och har rätt periodtyp, och att belopp har en enhet
 //!   (kronor för belopp i pengar),
+//! - att fasta texter och värdelistor har ett av taxonomins tillåtna värden
+//!   (`data/k2-varden.txt`), och att en domänmedlems prefix är deklarerat,
 //! - att samma begrepp i samma kontext har samma värde överallt,
 //! - och, för årsredovisningen, att balansräkningen balanserar, att årets
 //!   resultat är detsamma i resultat- och balansräkningen och att
@@ -20,7 +22,7 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::concepts;
 use crate::layout::INCOME_STATEMENT;
-use crate::taxonomy::{PeriodType, Taxonomy};
+use crate::taxonomy::{ENUMERATION_TYPE, PeriodType, Taxonomy};
 
 /// Resultatet av kontrollen.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -93,6 +95,7 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
     let mut tuples = Vec::new();
     let mut schema_refs = Vec::new();
     let mut current_context: Option<String> = None;
+    let mut prefixes: HashSet<String> = HashSet::new();
 
     let mut reader = Reader::from_str(xhtml);
     loop {
@@ -108,6 +111,11 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
                 let empty = matches!(event, Event::Empty(_));
+                for a in e.attributes().flatten() {
+                    if let Some(p) = a.key.as_ref().strip_prefix(b"xmlns:") {
+                        prefixes.insert(String::from_utf8_lossy(p).into_owned());
+                    }
+                }
                 match name.as_str() {
                     "link:schemaRef" => schema_refs.push(attr(e, "xlink:href").unwrap_or_default()),
                     "xbrli:context" => current_context = attr(e, "id"),
@@ -236,6 +244,29 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
             }
         } else {
             let text = f.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let restricted =
+                el.data_type == ENUMERATION_TYPE || el.data_type.starts_with("se-comp-base:");
+            match taxonomy.allowed_values(&f.name) {
+                Some(_) if !taxonomy.allows(&f.name, &text) => problems.push(format!(
+                    "{}: {text:?} är inte ett av taxonomins tillåtna värden",
+                    f.name
+                )),
+                None if restricted => problems.push(format!(
+                    "{}: taxonomins tillåtna värden saknas i data/k2-varden.txt",
+                    f.name
+                )),
+                _ => {}
+            }
+            if el.data_type == ENUMERATION_TYPE
+                && !text
+                    .split_once(':')
+                    .is_some_and(|(p, _)| prefixes.contains(p))
+            {
+                problems.push(format!(
+                    "{}: prefixet i {text:?} är inte deklarerat i filen",
+                    f.name
+                ));
+            }
             if let Some(old) = texts.insert(key, text.clone())
                 && old != text
             {
@@ -323,5 +354,43 @@ mod tests {
         assert!(all.contains("abstrakt"), "{all}");
         assert!(all.contains("fel periodtyp"), "{all}");
         assert!(all.contains("enheten"), "{all}");
+    }
+
+    #[test]
+    fn values_outside_the_taxonomys_lists_are_found() {
+        let t = Taxonomy::bundled();
+        let doc = |sprak: &str, intyg: &str| {
+            format!(
+                "<html xmlns:ix=\"x\" xmlns:link=\"l\" xmlns:xlink=\"k\" xmlns:xbrli=\"b\" \
+                 xmlns:se-mem-base=\"m\"><link:schemaRef xlink:href=\"s\"/>\
+                 <xbrli:context id=\"p\"><xbrli:startDate>2026-01-01</xbrli:startDate></xbrli:context>\
+                 <xbrli:context id=\"i\"><xbrli:instant>2026-12-31</xbrli:instant></xbrli:context>\
+                 <ix:nonNumeric name=\"se-cd-base:SprakHandlingUpprattadList\" contextRef=\"p\">{sprak}</ix:nonNumeric>\
+                 <ix:nonNumeric name=\"se-comp-base:IntygandeOriginalInnehall\" contextRef=\"i\">{intyg}</ix:nonNumeric>\
+                 </html>"
+            )
+        };
+        let right = doc(
+            "se-mem-base:SprakSvenskaMember",
+            &crate::html::ORIGINAL_CONTENT.replace(' ', "\n "),
+        );
+        let r = check(&right, "s", &t);
+        assert!(r.is_ok(), "{:#?}", r.problems);
+        let wrong = doc(
+            "se-mem-base:SprakEngelskaMember",
+            "Jag intygar att innehållet överensstämmer med originalen.",
+        );
+        let all = check(&wrong, "s", &t).problems.join("\n");
+        assert!(
+            all.contains("SprakHandlingUpprattadList: \"se-mem-base:SprakEngelskaMember\" är inte"),
+            "{all}"
+        );
+        assert!(
+            all.contains("IntygandeOriginalInnehall: \"Jag intygar att innehållet överensstämmer"),
+            "{all}"
+        );
+        let undeclared = doc("se-x:SprakSvenskaMember", crate::html::ORIGINAL_CONTENT);
+        let all = check(&undeclared, "s", &t).problems.join("\n");
+        assert!(all.contains("prefixet"), "{all}");
     }
 }

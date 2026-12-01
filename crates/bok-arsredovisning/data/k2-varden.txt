@@ -1,0 +1,95 @@
+# Tillåtna värden i årsredovisningens och fastställelseintygets iXBRL:
+# ELEMENT;VÄRDE, ett värde per rad.
+#
+# Uttaget med scripts/taxonomi-varden.py ur taxonomipaketet
+# taxonomi-paket-2026-08-31.zip från taxonomier.se
+# (https://www.taxonomier.se/taxonomier-paket-final.html):
+# - fasta texter: uppräkningarna i se-comp-base-2020-12-01.xsd
+# - värdelistor (QName för domänmedlemmen): se-gaap-ext-2024-09-12-def-list.xml och se-k2-ab-ext-2024-09-12-def-list.xml
+#   med elementen ur se-cd-base och se-gen-base 2021-10-31
+#
+# Taxonomierna: Copyright XBRL Sweden och taxonomiägarna (Bokföringsnämnden,
+# Bolagsverket, Skatteverket, SCB, Finansinspektionen); fastställelseintyget
+# Copyright Bolagsverket. Original och villkor: https://www.taxonomier.se/
+# (https://www.taxonomier.se/copyright.html). Listan är ett utdrag för
+# kontroll, inte taxonomin själv.
+se-comp-base:FaststallelseResultatBalansrakning;Jag intygar att resultaträkningen och balansräkningen har fastställts på årsstämma
+se-comp-base:FaststallelseResultatBalansrakning;Jag intygar att balansräkningen har fastställts på årsstämma
+se-comp-base:FaststallelseResultatBalansrakningKoncern;Jag intygar att koncernens resultaträkningen och balansräkningen har fastställts på årsstämma
+se-comp-base:FaststallelseResultatBalansrakningKoncern;Jag intygar att koncernbalansräkningen har fastställts på årsstämma
+se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag;Årsstämman beslöt att godkänna styrelsens förslag till behandling av ansamlad förlust.
+se-comp-base:ArsstammaResultatDispositionGodkannaStyrelsensForslag;Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition.
+se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag;Årsstämman beslöt att inte godkänna styrelsens förslag till vinstdisposition.
+se-comp-base:ArsstammaResultatDispositionInteGodkannaStyrelsensForslag;Årsstämman beslöt att inte godkänna styrelsens förslag till behandling av ansamlad förlust.
+se-comp-base:IntygandeOriginalInnehall;Jag intygar att innehållet i dessa elektroniska handlingar överensstämmer med originalen och att originalen undertecknats av samtliga personer som enligt lag ska underteckna dessa.
+se-comp-base:UnderskriftFaststallelseintygElektroniskt;Elektroniskt underskriven av
+se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll;Styrelseledamot
+se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll;Styrelsesuppleant
+se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll;Verkställande direktör
+se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll;Likvidator
+se-comp-base:UnderskriftFaststallelseintygForetradareForetradarroll;Likvidatorssuppleant
+se-gen-base:ModerforetagTypList;se-mem-base:ForetagTypModerforetagIStorstaKoncernenMember
+se-gen-base:ModerforetagTypList;se-mem-base:ForetagTypModerforetagNarmasteUpprattarKoncernredovisningMember
+se-gen-base:ModerforetagTypList;se-mem-base:ForetagTypModerforetagMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterForetagsinteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterFastighetsinteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterTomtrattsinteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterSkeppsinteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterLuftfartygsinteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAndraInteckningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterTransportfordonAganderattsforbehallMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterMaskinerInventarierAganderattsforbehallMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAktierAndraTillgangarAganderattsforbehallMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAktierDotterbolagMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAktierAnnatAnDotterbolagMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterObligationerMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAndraVardepapperAnAktierObligationerMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterBelanadeFordringarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterKundfordringarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterBankrakningarMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterSparradeBankmedelMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterVarulagerMember
+se-gen-base:StalldaSakerheterList;se-mem-base:StalldaSakerheterAndraStalldaSakerheterMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarObligationslanMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarCheckrakningskreditMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarOvrigaSkulderKreditinstitutMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarSkuldKoncernforetagMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarIntresseGemensamtStyrdaForetagMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarOvrigaForetagAgarintresseMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarOvrigaSkulderMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarAvsattningPensionerMember
+se-gen-base:SkulderAvsattningarList;se-mem-base:SkulderAvsattningarOvrigaAvsattningarMember
+se-gen-base:IntresseforetagGemensamtStyrdaForetagAgandeformList;se-mem-base:ForetagAgandeformDirektMember
+se-gen-base:IntresseforetagGemensamtStyrdaForetagAgandeformList;se-mem-base:ForetagAgandeformIndirektMember
+se-gen-base:IntresseforetagGemensamtStyrdaForetagList;se-mem-base:ForetagTypIntresseforetagMember
+se-gen-base:IntresseforetagGemensamtStyrdaForetagList;se-mem-base:ForetagTypGemensamtStyrtForetagMember
+se-gen-base:RevisorerRevisionsforetagUppdragList;se-mem-base:RevisorerRevisionsforetagUppdragRevisionsuppdragMember
+se-gen-base:RevisorerRevisionsforetagUppdragList;se-mem-base:RevisorerRevisionsforetagUppdragRevisionsverksamhetUtoverRevisionsuppdragetMember
+se-gen-base:RevisorerRevisionsforetagUppdragList;se-mem-base:RevisorerRevisionsforetagUppdragSkatteradgivningMember
+se-gen-base:RevisorerRevisionsforetagUppdragList;se-mem-base:RevisorerRevisionsforetagOvrigaTjansterMember
+se-gen-base:OvrigaAvsattningarList;se-mem-base:AvsattningarGarantiatagandenMember
+se-gen-base:OvrigaAvsattningarList;se-mem-base:AvsattningarErsattningAnstalldaMember
+se-gen-base:OvrigaAvsattningarList;se-mem-base:AvsattningarForlustkontraktMember
+se-gen-base:OvrigaAvsattningarList;se-mem-base:AvsattningarOmstruktureringsatgarderMember
+se-gen-base:OvrigaAvsattningarList;se-mem-base:AvsattningarTvisterMember
+se-cd-base:BeloppsformatList;se-mem-base:BeloppsformatNormalformMember
+se-cd-base:BeloppsformatList;se-mem-base:BeloppsformatHundratalMember
+se-cd-base:BeloppsformatList;se-mem-base:BeloppsformatTusentalMember
+se-cd-base:SprakHandlingUpprattadList;se-mem-base:SprakSvenskaMember
+se-cd-base:LandForetagetsSateList;se-mem-base:LandSverigeMember
+se-cd-base:RedovisningsvalutaHandlingList;se-mem-base:ValutaSvenskaKronorMember
+se-cd-base:RedovisningsvalutaHandlingList;se-mem-base:ValutaEuroMember
+se-gen-base:FinansiellRapportList;se-mem-base:FinansiellRapportStyrelsenAvgerArsredovisningMember
+se-gen-base:FinansiellRapportList;se-mem-base:FinansiellRapportStyrelsenVerkstallandeDirektorenAvgerArsredovisningMember
+se-gen-base:FinansiellRapportList;se-mem-base:FinansiellRapportLikvidatornAvgerArsredovisningMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningAvstyrktAttResultatrakningBalansrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningAvstyrktAttResultatrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningAvstyrktAttBalansrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningAvstyrktAttResultatrakningVarkenTillEllerAvstyrktBalansrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningAvstyrktAttBalanstrakningVarkenTillEllerAvstyrktResultatrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningVarkenTillEllerAvstyrktAttResultatrakningBalansrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningVarkenTillEllerAvstyrktAttResultatrakningFaststallsMember
+se-gen-base:RevisorspateckningRevisionsberattelseAvstyrktResultatrakningenBalansrakningenList;se-mem-base:RevisorspateckningMeningVarkenTillEllerAvstyrktAttBalansrakningFaststallsMember
+se-gen-base:TypForetagUtdelningarList;se-mem-base:KoncernforetagMember
+se-gen-base:TypForetagUtdelningarList;se-mem-base:IntresseforetagGemensamtStyrdaForetagMember
+se-gen-base:TypForetagUtdelningarList;se-mem-base:OvrigaForetagAgarintresseMember
