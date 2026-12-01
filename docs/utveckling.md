@@ -78,3 +78,8 @@ En kontroll i en riktig webbläsare hittade ytterligare ett fel: med `Referrer-P
 skickar webbläsare `Origin: null` på formulär, så Origin-kontrollen nekade varje POST, även
 godkännandet. Testerna och e2e-skriptet skickade Origin själva och märkte inget. Nu är policyn
 `same-origin`, och ett test låser det.
+
+## Nästa steg: `bokd`
+
+`bokd`, en tjänst som ensam äger databasen, är inte byggd. Frågorna som behöver ett beslut först
+står i [`bokd-fragor.md`](bokd-fragor.md).
