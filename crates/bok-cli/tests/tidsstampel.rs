@@ -54,12 +54,12 @@ impl Env {
 }
 
 #[test]
-fn the_chain_head_is_stamped_and_verified() {
+fn every_service_gets_the_same_hash_and_each_answer_verifies() {
     let Some(env) = Env::new() else {
         eprintln!("ssh-keygen saknas; hoppar över testet");
         return;
     };
-    let Some(tsa) = TestTsa::start() else {
+    let (Some(a), Some(b)) = (TestTsa::start(), TestTsa::start()) else {
         eprintln!("openssl saknas; hoppar över testet");
         return;
     };
@@ -76,48 +76,56 @@ fn the_chain_head_is_stamped_and_verified() {
         ],
         &[],
     );
-    // Ingen tjänst är förvald.
-    let none = env.bok(&["tidsstampel", "skapa"], &[]);
-    assert!(!none.status.success());
-    assert!(String::from_utf8_lossy(&none.stderr).contains("ingen tidsstämpeltjänst är vald"));
-
-    let root = tsa.root_certificate();
-    let root = root.to_str().unwrap();
-    let out = env.ok(
-        &["tidsstampel", "skapa", "--tsa", tsa.url(), "--ca", root],
-        &[],
+    // Tom lista: avstängt, och inget händer.
+    let off = env.ok(&["tidsstampel", "skapa"], &[]);
+    assert!(off.contains("Tidsstämpling är avstängd"), "{off}");
+    assert!(
+        env.ok(&["tidsstampel", "lista"], &[])
+            .contains("Inga tidsstämplar")
     );
-    assert!(out.contains("Tidsstämpeln är sparad som händelse"), "{out}");
-    assert!(out.contains("Signaturen är verifierad"), "{out}");
-    // Med BOKIS_TSA och utan rot sparas den också.
-    env.ok(&["tidsstampel", "skapa"], &[("BOKIS_TSA", tsa.url())]);
+
+    // Två tjänster och en som inte svarar, ur miljön som i /etc/environment.
+    let dead = "http://127.0.0.1:9/tsr";
+    let urls = format!("{} {},{dead}", a.url(), b.url());
+    let ra = a.root_certificate();
+    let rb = b.root_certificate();
+    let roots = format!("{} {}", ra.display(), rb.display());
+    let out = env.ok(
+        &["tidsstampel", "skapa", "--schemalagd"],
+        &[("BOKIS_TSA", &urls), ("BOKIS_TSA_CA", &roots)],
+    );
+    assert_eq!(out.matches("OK   ").count(), 2, "{out}");
+    assert!(out.contains(&format!("Varning: {dead}")), "{out}");
+    assert!(out.contains("2 av 3 tjänster gav en tidsstämpel"), "{out}");
     let listed = env.ok(&["tidsstampel", "lista"], &[]);
     assert_eq!(listed.lines().count(), 2, "{listed}");
-    let checked = env.ok(&["tidsstampel", "kontrollera", "--ca", root], &[]);
-    assert!(
-        checked.contains("2 tidsstämplar gäller kedjans hashar och är signerade"),
-        "{checked}"
-    );
+    // Båda svaren gäller samma händelse.
+    let stamped: Vec<&str> = listed
+        .lines()
+        .map(|l| l.split_whitespace().nth(2).unwrap())
+        .collect();
+    assert_eq!(stamped[0], stamped[1], "{listed}");
+    let history = env.ok(&["historik"], &[]);
+    assert!(history.contains("bok-tidsstampel (system"), "{history}");
 
-    let verify = env.ok(&["verifiera"], &[("BOKIS_TSA_CA", root)]);
+    // bok verifiera prövar varje svar mot sin tjänsts rot.
+    let verify = env.ok(&["verifiera"], &[("BOKIS_TSA_CA", &roots)]);
     assert!(
-        verify.contains("Tidsstämplarna är signerade av tjänsten och gäller kedjans hashar (2"),
+        verify
+            .contains("Tidsstämplarna är signerade av sina tjänster och gäller kedjans hashar (2"),
         "{verify}"
     );
-    // Mot en annan rot håller signaturen inte.
-    let Some(other) = TestTsa::start() else {
-        return;
-    };
-    let wrong = env.bok(
-        &[
-            "tidsstampel",
-            "kontrollera",
-            "--ca",
-            other.root_certificate().to_str().unwrap(),
-        ],
+    // Med bara A:s rot håller B:s svar inte.
+    let one = env.bok(
+        &["tidsstampel", "kontrollera", "--ca", ra.to_str().unwrap()],
         &[],
     );
-    assert!(!wrong.status.success());
-    let history = env.ok(&["historik"], &[]);
-    assert!(history.contains("tidsstampel.skapad"), "{history}");
+    assert!(!one.status.success());
+    assert!(String::from_utf8_lossy(&one.stdout).contains("inget av rotcertifikaten godtar"));
+
+    // Alla nere: ett fel, och inget sparas.
+    let none = env.bok(&["tidsstampel", "skapa", "--tsa", dead], &[]);
+    assert!(!none.status.success());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("ingen av de 1 tjänsterna"));
+    assert_eq!(env.ok(&["tidsstampel", "lista"], &[]).lines().count(), 2);
 }

@@ -1256,14 +1256,15 @@ fn verify(ctx: &Ctx) -> Result<ExitCode> {
             .push(format!("{} hör inte hemma i arkivet", path.display()));
     }
     report.checks.push(foreign);
-    // Tidsstämplarna: hashen i svaret, och signaturen om BOKIS_TSA_CA är satt.
-    let ca = timestamp_cmd::ca_path(None);
-    let (n, problems) = timestamp_cmd::check_all(&store, ca.as_deref())?;
+    // Tidsstämplarna: hashen i varje svar, och signaturen mot sin tjänsts rot
+    // om BOKIS_TSA_CA anger rotcertifikat.
+    let cas = timestamp_cmd::ca_list(Vec::new());
+    let (n, problems) = timestamp_cmd::check_all(&store, &cas)?;
     report.checks.push(bok_store::Check {
-        name: if ca.is_some() {
-            "Tidsstämplarna är signerade av tjänsten och gäller kedjans hashar"
+        name: if cas.is_empty() {
+            "Tidsstämplarna gäller kedjans hashar (signaturerna prövas med BOKIS_TSA_CA)"
         } else {
-            "Tidsstämplarna gäller kedjans hashar (signaturen prövas med BOKIS_TSA_CA)"
+            "Tidsstämplarna är signerade av sina tjänster och gäller kedjans hashar"
         },
         checked: n,
         problems,

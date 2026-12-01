@@ -16,8 +16,10 @@
 //! HTTP med en liten klient utan beroenden ([`http`]); svaret är signerat av
 //! tjänsten, så transporten behöver inte vara krypterad.
 //!
-//! Ingen tjänst är förvald: vilken TSA bokföringen litar på är företagets
-//! beslut.
+//! Ingen tjänst är förvald: vilka TSA:er bokföringen litar på är företagets
+//! beslut. Med flera tjänster skickas samma hash till var och en och varje
+//! svar sparas för sig; varje svar verifieras mot rotcertifikatet för den
+//! tjänst som signerade det ([`verify_any`]).
 //!
 //! - [`openssl`] – förfrågan, tolkning och verifiering med `openssl ts`.
 //! - [`http`] – POST till tjänsten.
@@ -30,7 +32,7 @@ pub mod test_tsa;
 
 use thiserror::Error;
 
-pub use openssl::{TokenInfo, inspect, request, verify};
+pub use openssl::{TokenInfo, inspect, request, verify, verify_any};
 
 /// Fel vid tidsstämpling.
 #[derive(Debug, Error)]
@@ -59,13 +61,9 @@ pub struct Stamp {
 }
 
 /// Begär en tidsstämpel på `digest_hex` (SHA-256 i hex) från tjänsten på
-/// `url`. Svaret kontrolleras: status beviljad och samma hash. Är `ca` satt
-/// verifieras också signaturen mot det rotcertifikatet.
-pub fn stamp(
-    url: &str,
-    digest_hex: &str,
-    ca: Option<&std::path::Path>,
-) -> Result<Stamp, StampError> {
+/// `url`. Svaret kontrolleras: status beviljad och samma hash. Finns
+/// rotcertifikat i `cas` måste signaturen också verifieras mot ett av dem.
+pub fn stamp(url: &str, digest_hex: &str, cas: &[std::path::PathBuf]) -> Result<Stamp, StampError> {
     let query = request(digest_hex)?;
     let response = http::post(url, "application/timestamp-query", &query)?;
     let info = inspect(&response)?;
@@ -81,8 +79,8 @@ pub fn stamp(
             info.digest_hex
         )));
     }
-    if let Some(ca) = ca {
-        verify(&response, digest_hex, ca)?;
+    if !cas.is_empty() {
+        verify_any(&response, digest_hex, cas)?;
     }
     Ok(Stamp { response, info })
 }

@@ -1,0 +1,13 @@
+# Exempel: en tidsstämpel per dygn, efter nattens kopia (bok-kopia 02:30).
+# Kopiera till /etc/systemd/system/ och slå på med
+#   systemctl enable --now bok-tidsstampel.timer
+[Unit]
+Description=Bokis: tidsstämpel på behandlingshistoriken varje natt
+
+[Timer]
+OnCalendar=*-*-* 02:45
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

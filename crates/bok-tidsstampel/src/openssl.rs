@@ -154,6 +154,24 @@ pub fn verify(response: &[u8], digest_hex: &str, ca: &Path) -> Result<(), StampE
     }
 }
 
+/// Verifierar svaret mot vart och ett av rotcertifikaten i `cas` och ger
+/// det som det signerade svaret kedjar till: varje tjänst har sitt eget.
+/// Fel om inget av dem godtar svaret.
+pub fn verify_any(
+    response: &[u8],
+    digest_hex: &str,
+    cas: &[std::path::PathBuf],
+) -> Result<std::path::PathBuf, StampError> {
+    let mut last = None;
+    for ca in cas {
+        match verify(response, digest_hex, ca) {
+            Ok(()) => return Ok(ca.clone()),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| StampError::Invalid("inget rotcertifikat att verifiera mot".into())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

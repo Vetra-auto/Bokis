@@ -1,0 +1,21 @@
+# Exempel: tidsstämpla Bokis behandlingshistorik en gång (körs av
+# bok-tidsstampel.timer). Kopiera till /etc/systemd/system/ och anpassa
+# kontot och sökvägarna.
+#
+# Tjänsterna och rotcertifikaten läses ur /etc/environment:
+#   BOKIS_TSA="http://<tjänst 1> http://<tjänst 2>"
+#   BOKIS_TSA_CA="/etc/bokis/tsa1-rot.pem /etc/bokis/tsa2-rot.pem"
+# Är BOKIS_TSA tom gör kommandot ingenting (tidsstämpling avstängd).
+[Unit]
+Description=Bokis: tidsstämpel på behandlingshistoriken (RFC 3161)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+RequiresMountsFor=/mnt/bokis
+
+[Service]
+Type=oneshot
+User=bokis
+EnvironmentFile=/etc/environment
+ExecStart=/usr/local/bin/bok tidsstampel skapa --schemalagd
+PrivateTmp=yes
+NoNewPrivileges=yes

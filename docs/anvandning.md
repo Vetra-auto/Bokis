@@ -255,29 +255,41 @@ skatten redan bokförd föreslås bara skillnaden.
 Behandlingshistoriken är en hashkedja. En tidsstämpel från en tidsstämpeltjänst (TSA) på kedjans
 senaste hash visar att hela historiken fram till dess fanns vid tidpunkten och inte har skrivits om
 efteråt, utan att man behöver lita på datorns klocka. Bara hashen (SHA-256) och ett slumptal lämnar
-datorn; svaret sparas oförändrat som händelsen `tidsstampel.skapad`.
+datorn; varje svar sparas oförändrat som en egen händelse `tidsstampel.skapad`.
+
+Tjänsterna är en lista, och listan är tom från början: då är tidsstämplingen avstängd och
+`bok tidsstampel skapa` gör ingenting. Samma hash skickas till varje tjänst i listan, och varje svar
+sparas för sig. En tjänst som inte svarar ger en varning, inte ett fel, så länge minst en tjänst har
+gett en tidsstämpel. Varje svar verifieras mot rotcertifikatet för den tjänst som signerade det.
 
 ```bash
-bok tidsstampel skapa --tsa http://<tjänstens adress> --ca tjanstens-rot.pem   # eller BOKIS_TSA och BOKIS_TSA_CA
+# /etc/environment (eller --tsa och --ca, flera gånger):
+#   BOKIS_TSA="http://<tjänst 1> http://<tjänst 2>"
+#   BOKIS_TSA_CA="/etc/bokis/tsa1-rot.pem /etc/bokis/tsa2-rot.pem"
+bok tidsstampel skapa                  # alla tjänster i listan; --schemalagd när ett jobb kör den
 bok tidsstampel lista
-bok tidsstampel kontrollera --ca tjanstens-rot.pem
-BOKIS_TSA_CA=tjanstens-rot.pem bok verifiera     # prövar också signaturerna
+bok tidsstampel kontrollera            # hash och signatur för varje sparat svar
+bok verifiera                          # gör samma kontroll som en del av hela verifieringen
 ```
 
-Ingen tjänst är förvald, och utan `--tsa` eller `BOKIS_TSA` gör Bokis ingenting. Vilken tjänst
-bokföringen ska lita på är ett beslut för företaget. Slagen av tjänster:
+Vilka tjänster bokföringen litar på är ett beslut för företaget. Slagen av tjänster:
 
 - **Kvalificerade tidsstämpeltjänster enligt eIDAS-förordningen (EU) nr 910/2014**, som finns i
   EU-ländernas förtroendelistor. De har starkast rättslig verkan och kostar oftast pengar.
 - **Certifikatutfärdares tidsstämpeltjänster**, som många utfärdare erbjuder fritt för
-  kodsignering. De följer RFC 3161 men är inte kvalificerade.
+  kodsignering, till exempel DigiCert (`http://timestamp.digicert.com`) och Sectigo
+  (`http://timestamp.sectigo.com`). De följer RFC 3161 men är inte kvalificerade.
 - **Fria tjänster** som drivs av enskilda eller föreningar.
 
-Ange tjänstens http-adress som den står i tjänstens dokumentation; bara `http://` stöds, eftersom
-svaret är signerat av tjänsten och kontrolleras. Hämta tjänstens rotcertifikat (PEM) från
-tjänsten och ange det med `--ca`, så verifieras svaret innan det sparas, och med `BOKIS_TSA_CA` vid
-`bok verifiera`. Kräver `openssl` (OpenSSL 3) på datorn. En tidsstämpel per dag eller per stängd
-period räcker gott; ett schemalagt jobb kan köra `bok tidsstampel skapa` efter nattens kopia.
+Två tjänster från olika utfärdare gör att en tidsstämpel finns kvar även om den ena tjänsten är nere
+eller senare inte går att lita på. Bara `http://` stöds, eftersom svaret är signerat av tjänsten och
+kontrolleras. Hämta varje tjänsts rotcertifikat (och eventuella mellancertifikat i samma PEM-fil)
+från utfärdaren. Kräver `openssl` (OpenSSL 3).
+
+En tidsstämpel per dygn räcker gott. [`systemd/bok-tidsstampel.service`](systemd/bok-tidsstampel.service)
+och [`systemd/bok-tidsstampel.timer`](systemd/bok-tidsstampel.timer) är exempel som stämplar varje
+natt 02.45, efter nattens kopia; med `--schemalagd` loggas händelserna som systemet
+`bok-tidsstampel` och inte som en person.
 
 ## Årsredovisning enligt K2
 
