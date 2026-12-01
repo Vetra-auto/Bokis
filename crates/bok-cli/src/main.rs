@@ -18,6 +18,7 @@ mod insyn_cmd;
 mod inventory_cmd;
 mod parts;
 mod render;
+mod restore_drill;
 mod rules_cmd;
 mod signer;
 mod sysdoc;

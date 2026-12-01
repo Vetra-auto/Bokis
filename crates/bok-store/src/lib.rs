@@ -43,6 +43,7 @@ pub use ops::assets::{ASSET_DISPOSED, ASSET_REGISTERED};
 pub use ops::insyn_access::{
     INSYN_LINK_CREATED, INSYN_LINK_REVOKED, INSYN_LOGIN, InsynLink, MAX_INSYN_LINK_DAYS,
 };
+pub use ops::restore_drill::{DrillOutcome, DrillRecord, RESTORE_DRILL};
 pub use ops::security::SECURITY_LEVEL_DECIDED;
 pub use ops::timestamps::{TIMESTAMP_CREATED, TimestampRecord};
 pub use vat::{VAT_BOXES, VatBox, VatReport, box_title};

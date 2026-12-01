@@ -978,3 +978,53 @@ fn the_annual_report_has_a_tab() {
         "fliken finns"
     );
 }
+
+#[test]
+fn the_last_passed_restore_drill_shows_on_the_overview_and_in_the_system_documentation() {
+    let mut f = fixture();
+    let read = |f: &Fixture, path: &str| {
+        let i = insyn(f, Mode::Export);
+        String::from_utf8(i.get(path).unwrap().unwrap().body).unwrap()
+    };
+    let before = read(&f, "index.html");
+    assert!(
+        before.contains("<dt>Återläsningsövning</dt><dd><span class=\"avvikelse\">Ingen gjord"),
+        "{before}"
+    );
+    assert!(read(&f, "systemdokumentation.html").contains("Ingen övning är gjord ännu."));
+
+    let system = Actor::system("bok-kopia-ova");
+    let (seq, hash) = f.store.chain_head().unwrap();
+    let passed = bok_store::DrillOutcome {
+        backup: "/mnt/bokis/kopior/2026-03-16T02-30-00Z".into(),
+        created: "2026-03-16T02:30:00Z".into(),
+        head_seq: Some(seq),
+        head_hash: Some(hash),
+        documents: 3,
+        timestamps: 0,
+        problems: vec![],
+    };
+    f.store.record_restore_drill(&system, &passed).unwrap();
+    let failed = bok_store::DrillOutcome {
+        problems: vec!["<b>kopian är skadad</b>".into()],
+        ..passed.clone()
+    };
+    f.store.record_restore_drill(&system, &failed).unwrap();
+
+    let overview = read(&f, "index.html");
+    assert!(
+        overview.contains("<dt>Återläsningsövning</dt><dd>Senast godkänd 2026-03-16"),
+        "{overview}"
+    );
+    assert!(overview.contains("1 senare inte godkända"), "{overview}");
+    let doc = read(&f, "systemdokumentation.html");
+    assert!(doc.contains("bok kopia ova"), "{doc}");
+    assert!(doc.contains("Senast godkänd 2026-03-16"), "{doc}");
+    assert!(
+        doc.contains("2 övningar totalt, varav 1 inte godkända"),
+        "{doc}"
+    );
+    assert!(!doc.contains("<b>kopian"), "{doc}");
+    let history = read(&f, "historik.html");
+    assert!(history.contains("Återläsningsövning"), "{history}");
+}

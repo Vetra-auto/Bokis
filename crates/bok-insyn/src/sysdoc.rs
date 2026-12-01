@@ -388,6 +388,32 @@ pub fn render_with(
          `bok kopia kontrollera`; inläsning görs bara till en tom katalog (`bok kopia las-in`). \
          Historiken visar {backups} kopior."
     )?;
+    let drills = store.restore_drills()?;
+    let passed = drills.iter().rev().find(|d| d.outcome.passed());
+    writeln!(
+        w,
+        "Återläsningen övas med `bok kopia ova <mål>`: den senaste kopian läses in i en tillfällig \
+         katalog med samma kod som `las-in`, verifieras där (också tidsstämplarna), jämförs med \
+         den levande kedjan (kopian får vara högst ett dygn äldre) och katalogen tas bort; \
+         resultatet sparas som händelsen `kopia.ovning`. {}",
+        match passed {
+            Some(d) => format!(
+                "Senast godkänd {} (händelse {}), med kopian från {} och kedjans topp i händelse {}; \
+                 {} övningar totalt, varav {} inte godkända.",
+                bok_store::display_timestamp(&d.time),
+                d.event_seq,
+                bok_store::display_timestamp(&d.outcome.created),
+                d.outcome.head_seq.unwrap_or_default(),
+                drills.len(),
+                drills.iter().filter(|d| !d.outcome.passed()).count()
+            ),
+            None if drills.is_empty() => "Ingen övning är gjord ännu.".to_string(),
+            None => format!(
+                "Ingen av de {} övningarna har gått igenom.",
+                drills.len()
+            ),
+        }
+    )?;
 
     writeln!(w)?;
     w.push_str(&crate::sysdoc_archive::section(store, &events)?);

@@ -3,9 +3,10 @@
 //! - `bok inkorg <mapp>`: läser nya filer, sparar dem oförändrade i arkivet,
 //!   registrerar dem som underlag och flyttar dem först därefter till
 //!   `<mapp>/inlasta`. Avbryts något ligger filen kvar och läses nästa gång.
-//! - `bok kopia skapa|kontrollera|lista|las-in`: kopior till en extern plats.
+//! - `bok kopia skapa|kontrollera|lista|las-in|ova`: kopior till en extern plats.
 //!   `las-in` skriver bara till en ny, tom katalog och verifierar kopian där;
-//!   den levande bokföringen rörs aldrig.
+//!   den levande bokföringen rörs aldrig. `ova` gör samma sak med den senaste
+//!   kopian i en tillfällig katalog och sparar resultatet (se `restore_drill`).
 //! - `bok bank importera|rader|forslag|matcha`: kontoutdraget tas emot som
 //!   underlag och raderna läses in (en gång, även om filen läses igen).
 //!   Avstämningen görs av dig, mot en bokförd verifikation med rätt belopp
@@ -62,6 +63,26 @@ pub enum BackupCmd {
         backup: PathBuf,
         /// En katalog som inte finns eller är tom.
         new_dir: PathBuf,
+    },
+    /// Återläsningsövning: läser in den senaste kopian under målet i en tillfällig
+    /// katalog, verifierar den (också tidsstämplarna), jämför kedjans topp med den
+    /// levande bokföringen, städar och sparar resultatet i behandlingshistoriken.
+    #[command(visible_alias = "ova")]
+    Drill {
+        /// Målet med kopiorna, samma som för `kopia skapa`.
+        target: PathBuf,
+        /// Katalog där den tillfälliga katalogen skapas [standard: systemets tillfälliga katalog].
+        #[arg(long)]
+        tmp: Option<PathBuf>,
+        /// Hur många timmar äldre än den levande bokföringen kopian får vara.
+        #[arg(long, default_value_t = 24, visible_alias = "hogst-timmar")]
+        max_age_hours: u32,
+        /// Rotcertifikat (PEM) för tidsstämplarna, en fil per tjänst [standard: BOKIS_TSA_CA].
+        #[arg(long)]
+        ca: Vec<PathBuf>,
+        /// Körs av ett schemalagt jobb: händelsen loggas som systemet `bok-kopia-ova`.
+        #[arg(long, visible_alias = "schemalagd")]
+        scheduled: bool,
     },
 }
 
@@ -189,6 +210,37 @@ fn pool_for(backup: &Path) -> Result<PathBuf> {
     Ok(target.join("underlag"))
 }
 
+/// Läser in kopian `backup` i den nya, tomma katalogen `new_dir` och
+/// verifierar bokföringen där: kedjan, spärrarna och att varje underlag finns
+/// oförändrat i den inlästa kopians arkiv. Samma kod för `kopia las-in` och
+/// `kopia ova`.
+pub fn read_back(
+    backup: &Path,
+    new_dir: &Path,
+) -> Result<(bok_backup::Restored, Store, bok_store::VerifyReport)> {
+    let restored = bok_backup::restore_into_empty(backup, &pool_for(backup)?, new_dir)?;
+    println!(
+        "Kopian är inläst i {} med {} underlag.",
+        new_dir.display(),
+        restored.documents
+    );
+    let store = Store::open(&restored.database, PROGRAM)?;
+    let mut report = store.verify()?;
+    let archive = bok_archive::Archive::open(&restored.archive)?;
+    let mut files = bok_store::Check {
+        name: "Underlagen i kopian är oförändrade",
+        ..Default::default()
+    };
+    for a in store.attachments()? {
+        files.checked += 1;
+        if let Err(e) = archive.read(&a.sha256) {
+            files.problems.push(format!("underlag {}: {e}", a.id));
+        }
+    }
+    report.checks.push(files);
+    Ok((restored, store, report))
+}
+
 pub fn backup(ctx: &Ctx, cmd: BackupCmd) -> Result<()> {
     match cmd {
         BackupCmd::Create { target } => {
@@ -243,26 +295,7 @@ pub fn backup(ctx: &Ctx, cmd: BackupCmd) -> Result<()> {
             }
         }
         BackupCmd::Readback { backup, new_dir } => {
-            let restored = bok_backup::restore_into_empty(&backup, &pool_for(&backup)?, &new_dir)?;
-            println!(
-                "Kopian är inläst i {} med {} underlag.",
-                new_dir.display(),
-                restored.documents
-            );
-            let store = Store::open(&restored.database, PROGRAM)?;
-            let mut report = store.verify()?;
-            let archive = bok_archive::Archive::open(&restored.archive)?;
-            let mut files = bok_store::Check {
-                name: "Underlagen i kopian är oförändrade",
-                ..Default::default()
-            };
-            for a in store.attachments()? {
-                files.checked += 1;
-                if let Err(e) = archive.read(&a.sha256) {
-                    files.problems.push(format!("underlag {}: {e}", a.id));
-                }
-            }
-            report.checks.push(files);
+            let (restored, _, report) = read_back(&backup, &new_dir)?;
             render::report(&report);
             if !report.is_ok() {
                 bail!("den inlästa kopian har fel");
@@ -272,6 +305,13 @@ pub fn backup(ctx: &Ctx, cmd: BackupCmd) -> Result<()> {
                 restored.database.display()
             );
         }
+        BackupCmd::Drill {
+            target,
+            tmp,
+            max_age_hours,
+            ca,
+            scheduled,
+        } => crate::restore_drill::drill(ctx, &target, tmp, max_age_hours, ca, scheduled)?,
     }
     Ok(())
 }

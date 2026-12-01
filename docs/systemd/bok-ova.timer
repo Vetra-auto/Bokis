@@ -1,0 +1,14 @@
+# Exempel: en återläsningsövning i veckan, söndag natt efter nattens kopia
+# (bok-kopia 02.30) och tidsstämpel (02.45). Kopiera till /etc/systemd/system/
+# och slå på med
+#   systemctl enable --now bok-ova.timer
+[Unit]
+Description=Bokis: återläsningsövning varje vecka
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

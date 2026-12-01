@@ -11,6 +11,7 @@ mod periods;
 mod posting;
 mod proposals;
 mod reconcile;
+pub(crate) mod restore_drill;
 pub(crate) mod rules;
 pub(crate) mod security;
 mod setup;

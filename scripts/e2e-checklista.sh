@@ -82,12 +82,18 @@ sed "s|\"/mnt/kopior\"|\"$WORK/kopior\"|" "$ROOT/docs/arkivplan-exempel.json" > 
 mkdir -p "$WORK/kopior"
 "$BOK" kopia skapa "$WORK/kopior" > "$WORK/kopia.txt"
 head -1 "$WORK/kopia.txt"
+"$BOK" kopia ova "$WORK/kopior" --tmp "$WORK" --schemalagd > "$WORK/ova.txt" \
+    || fail "återläsningsövningen gick inte igenom"
+tail -1 "$WORK/ova.txt"
+ls -d "$WORK"/bok-ova-* 2>/dev/null && fail "återläsningsövningen lämnade en tillfällig katalog"
 "$BOK" arkivplan satt "$WORK/arkivplan.json"
 "$BOK" arkivplan visa > "$WORK/arkivplan.txt"
 head -12 "$WORK/arkivplan.txt"
 grep -q "bevaras till och med 2033-12-31" "$WORK/arkivplan.txt" || fail "bevarandetiden saknas"
 "$BOK" systemdokumentation "$WORK/systemdokumentation.md" | tail -1
 grep -q "^## Arkivplan" "$WORK/systemdokumentation.md" || fail "arkivplanen saknas i systemdokumentationen"
+grep -q "bok kopia ova.*Senast godkänd" "$WORK/systemdokumentation.md" \
+    || fail "den senaste återläsningsövningen saknas i systemdokumentationen"
 
 echo "== 5. Insyn per person, med en riktig insynstjänst"
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')

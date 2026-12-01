@@ -252,6 +252,12 @@ fn read_manifest(backup: &Path) -> Result<(Manifest, Vec<String>), BackupError> 
     Ok((manifest, errors))
 }
 
+/// Kopians manifest: när den skapades, programversionen och kedjans huvud.
+/// Kontrollerar inte innehållet; det gör [`verify_backup`].
+pub fn manifest(backup: &Path) -> Result<Manifest, BackupError> {
+    Ok(read_manifest(backup)?.0)
+}
+
 /// Kontrollerar en kopia: manifestets hash, databasens hash och integritet,
 /// och att varje underlag finns i poolen med rätt innehåll.
 pub fn verify_backup(backup: &Path, document_pool: &Path) -> Result<CheckReport, BackupError> {

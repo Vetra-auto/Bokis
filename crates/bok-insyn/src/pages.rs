@@ -129,6 +129,7 @@ fn action_label(action: &str) -> &str {
         "arkivplan.satt" => "Arkivplan inlagd",
         "arsredovisning.text.satt" => "Årsredovisningens texter inlagda",
         "tidsstampel.skapad" => "Tidsstämpel sparad",
+        "kopia.ovning" => "Återläsningsövning",
         "klocka.godtagen" => "Tid bakåt godtagen",
         other => other,
     }
@@ -486,6 +487,39 @@ pub(crate) fn overview(i: &Insyn) -> Result<String> {
             time(&last.time)
         )?,
         None => writeln!(b, "<dt>Behandlingshistorik</dt><dd>Inga händelser</dd>")?,
+    }
+    let drills = i.store.restore_drills()?;
+    let passed = drills.iter().rev().find(|d| d.outcome.passed());
+    let failed_since = drills
+        .iter()
+        .rev()
+        .take_while(|d| !d.outcome.passed())
+        .count();
+    match passed {
+        Some(d) => writeln!(
+            b,
+            "<dt>Återläsningsövning</dt><dd>Senast godkänd {}, kopian från {}{}</dd>",
+            time(&d.time),
+            time(&d.outcome.created),
+            if failed_since > 0 {
+                format!(
+                    "; <span class=\"avvikelse\">{} senare inte godkända</span>",
+                    failed_since
+                )
+            } else {
+                String::new()
+            }
+        )?,
+        None if drills.is_empty() => writeln!(
+            b,
+            "<dt>Återläsningsövning</dt><dd><span class=\"avvikelse\">Ingen gjord</span></dd>"
+        )?,
+        None => writeln!(
+            b,
+            "<dt>Återläsningsövning</dt><dd><span class=\"avvikelse\">Ingen godkänd \
+             ({} gjorda)</span></dd>",
+            drills.len()
+        )?,
     }
     b.push_str("</dl>\n");
     Ok(i.page(&Frame::root("Översikt", Tab::Overview), &b))

@@ -173,6 +173,94 @@ fn backup_check_and_readback() {
 }
 
 #[test]
+fn restore_drill_reads_back_the_latest_copy_and_is_recorded() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let file = env.path("kvitto.pdf");
+    std::fs::write(&file, b"%PDF-1.7 kvitto").unwrap();
+    env.ok(&["underlag", "lagg-till", file.to_str().unwrap()]);
+    let target = env.path("usb");
+    let tmp = env.path("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    // Utan kopior går övningen inte igenom, men den sparas.
+    let err = env.fails(&[
+        "kopia",
+        "ova",
+        target.to_str().unwrap(),
+        "--tmp",
+        tmp.to_str().unwrap(),
+        "--schemalagd",
+    ]);
+    assert!(err.contains("inga kopior"), "{err}");
+
+    env.ok(&["kopia", "skapa", target.to_str().unwrap()]);
+    let out = env.ok(&[
+        "kopia",
+        "ova",
+        target.to_str().unwrap(),
+        "--tmp",
+        tmp.to_str().unwrap(),
+        "--schemalagd",
+    ]);
+    assert!(
+        out.contains("OK   Underlagen i kopian är oförändrade (1 kontrollerade)"),
+        "{out}"
+    );
+    assert!(out.contains("finns med samma hash"), "{out}");
+    assert!(
+        out.contains("Den tillfälliga katalogen är borttagen"),
+        "{out}"
+    );
+    assert!(out.contains("Återläsningsövningen gick igenom"), "{out}");
+    // Den tillfälliga katalogen är städad.
+    assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
+
+    // En skadad kopia ger felkod och ett underkänt resultat i historiken.
+    let list = env.ok(&["kopia", "lista", target.to_str().unwrap()]);
+    let backup = PathBuf::from(list.lines().last().unwrap().trim());
+    let db = backup.join("bokis.db");
+    let mut perms = std::fs::metadata(&db).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&db, perms).unwrap();
+    let mut data = std::fs::read(&db).unwrap();
+    let last = data.len() - 1;
+    data[last] ^= 0xff;
+    std::fs::write(&db, data).unwrap();
+    let err = env.fails(&[
+        "kopia",
+        "ova",
+        target.to_str().unwrap(),
+        "--tmp",
+        tmp.to_str().unwrap(),
+    ]);
+    assert!(err.contains("gick inte igenom"), "{err}");
+    assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0);
+
+    let store = bok_store::Store::open(&env.path("data/bokis.db"), "test").unwrap();
+    let drills = store.restore_drills().unwrap();
+    assert_eq!(drills.len(), 3);
+    assert_eq!(
+        drills
+            .iter()
+            .map(|d| d.outcome.passed())
+            .collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    assert_eq!(drills[1].actor, "bok-kopia-ova");
+    assert_eq!(drills[2].actor, "testare");
+    let passed = store.last_passed_restore_drill().unwrap().unwrap();
+    assert_eq!(passed.event_seq, drills[1].event_seq);
+    assert!(passed.outcome.documents >= 1);
+    let history = env.ok(&["historik"]);
+    assert!(history.contains("kopia.ovning"), "{history}");
+}
+
+#[test]
 fn bank_statement_is_imported_and_reconciled() {
     let Some(env) = Env::new() else {
         eprintln!("ssh-keygen saknas; hoppar över testet");

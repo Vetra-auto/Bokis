@@ -1,0 +1,20 @@
+# Exempel: återläsningsövning med den senaste kopian (körs av bok-ova.timer).
+# Kopiera till /etc/systemd/system/ och anpassa kontot, målet och sökvägarna.
+#
+# bok kopia ova läser in den senaste kopian under målet i en tillfällig katalog,
+# verifierar den (också tidsstämplarna, med rotcertifikaten i BOKIS_TSA_CA),
+# jämför kedjans topp med den levande bokföringen och tar bort katalogen.
+# Resultatet sparas som händelsen kopia.ovning av systemet bok-kopia-ova.
+# En underkänd övning ger en felkod: systemctl --failed och journalctl visar den.
+[Unit]
+Description=Bokis: återläsningsövning med den senaste kopian
+RequiresMountsFor=/mnt/bokis
+
+[Service]
+Type=oneshot
+User=bokis
+EnvironmentFile=/etc/environment
+# Målet är samma katalog som nattens bok kopia skapa skriver till.
+ExecStart=/usr/local/bin/bok kopia ova /mnt/bokis --schemalagd
+PrivateTmp=yes
+NoNewPrivileges=yes

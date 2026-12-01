@@ -114,6 +114,7 @@ bok kopia skapa /media/usb/bokis          # konsistent kopia av databasen och ny
 bok kopia lista /media/usb/bokis
 bok kopia kontrollera /media/usb/bokis/kopior/<tid>
 bok kopia las-in /media/usb/bokis/kopior/<tid> /tmp/provlasning   # bara till en tom katalog
+bok kopia ova /media/usb/bokis           # återläsningsövning med den senaste kopian, se nedan
 
 # Bank: kontoutdraget arkiveras som underlag och raderna läses in (en gång, även om filen läses igen)
 bok bank importera utdrag.xml             # camt.053; CSV med --csv-account <konto>; --account 1930
@@ -290,6 +291,25 @@ En tidsstämpel per dygn räcker gott. [`systemd/bok-tidsstampel.service`](syste
 och [`systemd/bok-tidsstampel.timer`](systemd/bok-tidsstampel.timer) är exempel som stämplar varje
 natt 02.45, efter nattens kopia; med `--schemalagd` loggas händelserna som systemet
 `bok-tidsstampel` och inte som en person.
+
+## Återläsningsövning
+
+En kopia är bara värd något om den går att läsa in. `bok kopia ova <mål>` övar det:
+
+1. Den senaste kopian under målet (`<mål>/kopior/<tid>`) läses in i en tillfällig katalog med samma
+   kod som `bok kopia las-in`, och bokföringen verifieras där: kedjan, spärrarna och underlagen.
+2. Tidsstämplarna i kopian prövas mot kedjan och, med `--ca` eller `BOKIS_TSA_CA`, mot
+   rotcertifikaten.
+3. Kedjans topp i kopian ska finnas med samma hash i den levande bokföringen, och kopian får vara
+   högst ett dygn äldre än den (`--hogst-timmar 24`): skapad senast för ett dygn sedan, och utan att
+   sakna en händelse som är äldre än så.
+4. Den tillfälliga katalogen tas bort (`--tmp <katalog>` väljer var den skapas).
+5. Resultatet sparas som händelsen `kopia.ovning`, godkänt eller inte, med problemen. Med
+   `--schemalagd` loggas den som systemet `bok-kopia-ova`. En underkänd övning ger en felkod.
+
+Översikten i insynen och systemdokumentationen visar när övningen senast gick igenom.
+[`systemd/bok-ova.service`](systemd/bok-ova.service) och [`systemd/bok-ova.timer`](systemd/bok-ova.timer)
+är exempel som övar varje söndag 03.30, efter nattens kopia och tidsstämpel.
 
 ## Årsredovisning enligt K2
 
