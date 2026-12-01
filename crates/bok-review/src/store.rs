@@ -16,8 +16,8 @@ use std::path::Path;
 use bok_archive::{media, Archive};
 use bok_store::bok_core::signature::Signer;
 use bok_store::{
-    Actor, AttachmentVerdict, CaseKind, MatchTarget, ProposalCounterparty, ProposalRow, Store,
-    StoreError, SuggestedMatch,
+    Actor, AttachmentVerdict, CaseKind, MatchTarget, ProposalCounterparty, ProposalRow,
+    ProposalRowOutcome, Store, StoreError, SuggestedMatch,
 };
 
 use crate::backend::*;
@@ -314,7 +314,27 @@ impl ReviewBackend for StoreReviewBackend {
             .store
             .fiscal_year(posted.fiscal_year_id)
             .map_err(store_err)?;
-        Ok(format!("{} ({})", posted.reference, year.label()))
+        // Bankraderna förslaget pekade på stäms av direkt; bokföringen står
+        // fast även om en rad inte går att stämma av.
+        let rows = self
+            .store
+            .reconcile_proposed_rows(&self.reviewer, id)
+            .map_err(store_err)?;
+        let notes: String = rows
+            .iter()
+            .map(|r| match &r.outcome {
+                ProposalRowOutcome::Reconciled => {
+                    format!("; bankrad {} är avstämd", r.bank_row_id)
+                }
+                ProposalRowOutcome::AlreadyReconciled => {
+                    format!("; bankrad {} var redan avstämd", r.bank_row_id)
+                }
+                ProposalRowOutcome::NotReconciled(why) => {
+                    format!("; bankrad {} är inte avstämd: {why}", r.bank_row_id)
+                }
+            })
+            .collect();
+        Ok(format!("{} ({}){notes}", posted.reference, year.label()))
     }
 
     fn reject(&mut self, id: &str, reason: &str) -> Result<(), ReviewError> {

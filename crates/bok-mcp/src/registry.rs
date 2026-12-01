@@ -156,7 +156,8 @@ pub fn all() -> Vec<Operation> {
         Operation {
             name: "foresla_matchning",
             description: "Föreslår att en bankrad hör till en bokförd verifikation med samma belopp på bankkontot. \
-                          Granskaren stämmer av. Saknas verifikation: lägg ett verifikationsförslag med bankrad_ids i stället.",
+                          Granskaren stämmer av. Saknas verifikation: lägg ett verifikationsförslag med bankrad_ids i stället; \
+                          när granskaren godkänner det stäms bankraderna av mot den nya verifikationen.",
             role: Role::Agent,
             risk: Risk::Propose,
             schema: json!({

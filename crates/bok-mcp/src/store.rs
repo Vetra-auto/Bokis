@@ -460,7 +460,7 @@ impl AgentBackend for StoreBackend {
                     .create_proposal(&actor, &new)
                     .map_err(store_err)?;
                 // Bankraderna förslaget gäller blir matchningsförslag som pekar
-                // på verifikationsförslaget. Granskaren stämmer av efter bokföringen.
+                // på verifikationsförslaget. Godkännandet stämmer av dem mot verifikationen.
                 for row in &proposal.bank_row_ids {
                     let linked = row
                         .trim()

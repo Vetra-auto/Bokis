@@ -136,8 +136,9 @@ agent "[[\"lista_omatchade_bankrader\", {}],
           \"rader\": [{\"konto\": 2440, \"debet_ore\": 50000}, {\"konto\": 1930, \"kredit_ore\": 50000}],
           \"underlag_ids\": [\"2\"], \"bankrad_ids\": [\"1\"], \"harkomst\": $HARKOMST}]]"
 approve_first
-"$BOK" bank forslag
-"$BOK" bank matcha 1 A2
+# Förslaget pekade på bankrad 1, så godkännandet stämde av den mot A2.
+"$BOK" bank rader | tee "$WORK/bankrader.txt"
+grep -q "Alla bankrader är avstämda" "$WORK/bankrader.txt"
 kill "$RPID"
 
 echo "== 5. Momsrapporten och periodstängningen (kräver att varje bankrad är avstämd)"

@@ -7,7 +7,7 @@ mod common;
 use bok_store::bok_core::PeriodStatus;
 use bok_store::{
     Actor, BankImport, Channel, MatchTarget, NewAttachment, NewBankRow, NewMatchSuggestion,
-    StoreError, SuggestedMatch,
+    ProposalRowOutcome, StoreError, SuggestedMatch,
 };
 use common::*;
 
@@ -466,4 +466,94 @@ fn foreign_currency_and_zero_rows_are_handled() {
         .reconcile_bank_row(&b.human, papper, &MatchTarget::Voucher(other.voucher_id))
         .unwrap_err();
     assert!(err.to_string().contains("rör inte konto 1930"), "{err}");
+}
+
+/// Ett förslag som pekar på en bankrad, som agenten lägger dem.
+fn proposal_for_row(b: &mut Book, row: i64, ore: i64) -> i64 {
+    use bok_store::bok_core::voucher::Line;
+    let proposal = b.propose(&b.proposal(
+        bok_store::bok_core::Series::A,
+        d(2026, 3, 20),
+        "Insättning från ägaren",
+        vec![
+            Line::debit(acc(1930), kr(ore)),
+            Line::credit(acc(2091), kr(ore)),
+        ],
+    ));
+    b.store
+        .suggest_match(
+            &Actor::agent("claude-opus-5-5"),
+            row,
+            &NewMatchSuggestion {
+                target: SuggestedMatch::Proposal(proposal),
+                confidence: Some(0.9),
+                model: Some("claude-opus-5-5".into()),
+                rationale: Some("Samma belopp och dag.".into()),
+            },
+        )
+        .unwrap();
+    proposal
+}
+
+#[test]
+fn approving_a_proposal_reconciles_its_bank_rows() {
+    let mut b = book();
+    statement(&mut b);
+    let insattning = b.store.bank_rows(true).unwrap()[2].id;
+    let proposal = proposal_for_row(&mut b, insattning, 100_000);
+
+    let err = b
+        .store
+        .reconcile_proposed_rows(&b.human, proposal)
+        .unwrap_err();
+    assert!(err.to_string().contains("inte bokfört"), "{err}");
+
+    let posted = b.approve(proposal);
+    let err = b
+        .store
+        .reconcile_proposed_rows(&Actor::agent("claude-opus-5-5"), proposal)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("stämma av"),
+        "agenten avstämmer inte: {err}"
+    );
+
+    let events = b.event_count();
+    let outcome = b.store.reconcile_proposed_rows(&b.human, proposal).unwrap();
+    assert_eq!(outcome.len(), 1);
+    assert_eq!(outcome[0].bank_row_id, insattning);
+    assert_eq!(outcome[0].outcome, ProposalRowOutcome::Reconciled);
+    assert_eq!(b.event_count(), events + 1, "en händelse per avstämd rad");
+    let row = b.store.bank_row(insattning).unwrap();
+    let rec = row.reconciliation.expect("avstämd");
+    assert_eq!(rec.voucher_id, Some(posted.voucher_id));
+
+    // En gång till ändrar ingenting.
+    let again = b.store.reconcile_proposed_rows(&b.human, proposal).unwrap();
+    assert_eq!(again[0].outcome, ProposalRowOutcome::AlreadyReconciled);
+    assert_eq!(b.event_count(), events + 1);
+}
+
+#[test]
+fn a_proposal_with_the_wrong_amount_is_posted_but_its_row_waits() {
+    let mut b = book();
+    statement(&mut b);
+    let insattning = b.store.bank_rows(true).unwrap()[2].id;
+    // Agenten har kopplat raden till ett förslag med fel belopp.
+    let proposal = proposal_for_row(&mut b, insattning, 90_000);
+    b.approve(proposal);
+    let outcome = b.store.reconcile_proposed_rows(&b.human, proposal).unwrap();
+    match &outcome[0].outcome {
+        ProposalRowOutcome::NotReconciled(why) => {
+            assert!(why.contains("bankrad"), "orsaken nämner raden: {why}")
+        }
+        other => panic!("fel utfall: {other:?}"),
+    }
+    assert!(
+        b.store
+            .bank_row(insattning)
+            .unwrap()
+            .reconciliation
+            .is_none()
+    );
 }

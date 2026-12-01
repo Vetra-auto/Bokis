@@ -41,7 +41,7 @@ use bok_store::bok_core::voucher::Counterparty;
 use bok_store::bok_core::{AccountNumber, PeriodStatus, Series, VoucherRef};
 use bok_store::{
     AccountChange, Actor, Channel, FiscalYear, NewAttachment, NewBook, NewProposal,
-    ProposalCounterparty, Provenance, Store, StoreError,
+    ProposalCounterparty, ProposalRowOutcome, Provenance, Store, StoreError,
 };
 use bokforing_export::sie4::{
     Sie4Account, Sie4Company, Sie4Export, Sie4Voucher, Sie4VoucherLine, Sie4VoucherRecord,
@@ -1143,6 +1143,25 @@ fn approve(ctx: &Ctx, store: &mut Store, id: i64) -> Result<()> {
         "Bokförd som {} i perioden {} ({}). Kanonisk hash {}.",
         posted.reference, posted.period, posted.date, posted.canonical_hash
     );
+    // Bankraderna förslaget pekade på stäms av mot verifikationen direkt.
+    // Går det inte står bokföringen fast och raden väntar på `bok bank matcha`.
+    for r in store.reconcile_proposed_rows(&ctx.actor(), id)? {
+        match r.outcome {
+            ProposalRowOutcome::Reconciled => {
+                println!(
+                    "Bankrad {} är avstämd mot {}.",
+                    r.bank_row_id, posted.reference
+                )
+            }
+            ProposalRowOutcome::AlreadyReconciled => {
+                println!("Bankrad {} var redan avstämd.", r.bank_row_id)
+            }
+            ProposalRowOutcome::NotReconciled(why) => println!(
+                "Bankrad {} är inte avstämd: {why}. Stäm av den med `bok bank matcha`.",
+                r.bank_row_id
+            ),
+        }
+    }
     Ok(())
 }
 

@@ -351,6 +351,59 @@ impl Store {
         })
     }
 
+    /// Stämmer av bankraderna som ett godkänt förslag pekade på mot den
+    /// verifikation förslaget blev. Körs av granskaren direkt efter
+    /// godkännandet, med samma kontroller som en avstämning för hand: rätt
+    /// belopp på bankens konto och en rad per verifikation. Varje rad blir en
+    /// egen händelse. En rad som inte går att stämma av lämnas kvar med
+    /// orsaken; bokföringen står fast ändå.
+    pub fn reconcile_proposed_rows(
+        &mut self,
+        actor: &Actor,
+        proposal_id: i64,
+    ) -> Result<Vec<ProposalRowReconciliation>> {
+        require_human(actor, "stämma av bankrader")?;
+        let voucher_id: i64 = self
+            .conn()
+            .query_row(
+                "SELECT verifikation_id FROM beslut
+                 WHERE forslag_id = ?1 AND utfall = 'godkant' AND verifikation_id IS NOT NULL",
+                params![proposal_id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::Invalid(format!("förslag {proposal_id} är inte bokfört")))?;
+        let rows: Vec<i64> = {
+            let mut stmt = self.conn().prepare(
+                "SELECT DISTINCT bankrad_id FROM matchningsforslag
+                 WHERE forslag_id = ?1 ORDER BY bankrad_id",
+            )?;
+            stmt.query_map(params![proposal_id], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        let mut out = Vec::with_capacity(rows.len());
+        for bank_row_id in rows {
+            let outcome = if bank_row_by_id(self.conn(), bank_row_id)?
+                .reconciliation
+                .is_some()
+            {
+                ProposalRowOutcome::AlreadyReconciled
+            } else {
+                match self.reconcile_bank_row(actor, bank_row_id, &MatchTarget::Voucher(voucher_id))
+                {
+                    Ok(()) => ProposalRowOutcome::Reconciled,
+                    Err(StoreError::Invalid(why)) => ProposalRowOutcome::NotReconciled(why),
+                    Err(e) => return Err(e),
+                }
+            };
+            out.push(ProposalRowReconciliation {
+                bank_row_id,
+                outcome,
+            });
+        }
+        Ok(out)
+    }
+
     /// Lägger ett matchningsförslag. Vem som helst, även en agent, får göra
     /// det; förslaget avstämmer ingenting. En föreslagen verifikation måste ha
     /// rätt belopp på bankens konto.

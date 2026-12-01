@@ -408,6 +408,24 @@ pub enum MatchTarget {
     Explanation(String),
 }
 
+/// Hur det gick för en bankrad som ett godkänt förslag pekade på.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProposalRowOutcome {
+    /// Raden stämdes av mot verifikationen.
+    Reconciled,
+    /// Raden var redan avstämd, mot något annat eller för hand.
+    AlreadyReconciled,
+    /// Raden stämdes inte av; varför, till exempel fel belopp.
+    NotReconciled(String),
+}
+
+/// En bankrad som ett godkänt förslag pekade på, och hur det gick.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposalRowReconciliation {
+    pub bank_row_id: i64,
+    pub outcome: ProposalRowOutcome,
+}
+
 /// Vad ett matchningsförslag pekar på.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SuggestedMatch {

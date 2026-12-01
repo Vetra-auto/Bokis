@@ -128,6 +128,9 @@ bok bank rader                            # rader som inte är avstämda (--all 
 bok bank forslag                          # verifikationer med samma belopp, och agentens förslag
 bok bank matcha 1 A12                     # stäm av rad 1 mot A12 (beloppet på 1930 måste stämma)
 bok bank matcha 2 --explanation "..."     # eller med en skriftlig förklaring
+# Pekar ett förslag på bankrader (agentens bankrad_ids) stämmer bok godkann av dem mot den nya
+# verifikationen direkt, med samma kontroller som bok bank matcha. Stämmer beloppet inte står
+# bokföringen fast och raden väntar på bok bank matcha.
 # En period med bankrader som inte är avstämda kan varken stängas eller låsas.
 
 # Moms: momskoden på kontot är rutan i momsdeklarationen, och den är data i kontoplanen.
