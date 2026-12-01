@@ -23,6 +23,7 @@ cargo test -p bok-store                  # och så vidare, en crate i taget
 | `bok-eval` | Mäter agentens konteringar mot facit i Accounted Bench genom MCP-servern |
 | `bok-insyn` | Insynen för revisor och Skatteverket: bokföringen som läsbara sidor, live på 127.0.0.1 eller som fristående export |
 | `bok-inventarier` | Inventarieregistret som ren logik: avskrivning enligt plan per månad, avyttring, halva prisbasbeloppet och treårsregeln |
+| `bok-sie` | SIE 4-export av ett räkenskapsår: kontoplan, ingående och utgående balanser, resultat och verifikationer med registreringsdatum och signatur, i CP437 |
 | `bok-sru` | SRU-filer för Skatteverkets filöverföring: `INFO.SRU` och `BLANKETTER.SRU` i ISO 8859-1, och en sträng läsare för kontroll |
 | `bok-deklaration` | Inkomstdeklaration 2 (INK2, INK2R, INK2S) ur saldobalansen. Fältförteckningen och kontokopplingen är data, och bolagsskatten räknas här |
 | `bok-arkivplan` | Arkivplanen som data: delarna (original, säkerhetskopia, arkivpaket, papper), kontrollen av filen, iakttagelser mot BFL och BFNAR och bevarandetiden |

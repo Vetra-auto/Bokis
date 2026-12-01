@@ -26,8 +26,7 @@ bok-intake = { path = "../bok-intake" }
 bok-mcp = { path = "../bok-mcp", default-features = false }
 bok-store = { path = "../bok-store" }
 # Den gamla exportcrate:n (blir bok-export) och dess beloppstyp.
-bokforing-core = { path = "../bokforing-core" }
-bokforing-export = { path = "../bokforing-export" }
+bok-sie = { path = "../bok-sie" }
 chrono = { workspace = true }
 clap = { version = "4", features = ["derive", "env"] }
 serde = { workspace = true }

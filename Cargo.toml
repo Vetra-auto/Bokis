@@ -20,33 +20,22 @@ members = [
     "crates/bok-arkivplan",
     "crates/bok-arsredovisning",
     "crates/bok-tidsstampel",
-    "crates/bokforing-core",
-    "crates/bokforing-db",
-    "crates/bokforing-export",
-    "crates/bokforing-tauri",
-]
-exclude = [
-    "crates/bokforing-ui",
+    "crates/bok-sie",
 ]
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1", features = ["v4", "serde"] }
 sha2 = "0.10"
 thiserror = "2"
-tracing = "0.1"
-sqlx = { version = "0.8", features = ["sqlite", "uuid", "chrono", "migrate", "runtime-tokio"] }
-argon2 = "0.5"
-tokio = { version = "1", features = ["full"] }
 # Delarna för steg 2 och 3 (bok-archive, bok-bank, bok-backup, bok-intake,
 # bok-mcp, bok-review, bok-eval).
 hex = "0.4"
 quick-xml = "0.37"
 encoding_rs = "0.8"
 base64 = "0.22"
-# 0.32 av samma skäl som i bok-store: de gamla sqlx-crates delar libsqlite3-sys.
+# 0.32 som i bok-store, se kommentaren där.
 rusqlite = { version = "0.32.1", features = ["bundled"] }
 tempfile = "3"
 

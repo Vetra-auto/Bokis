@@ -1,8 +1,7 @@
+//! SIE 4-filer (typ 4E): hela räkenskapsåret med kontoplan, ingående och utgående balanser,
+//! resultat och verifikationer, i teckentabellen CP437 som formatet kräver.
+
 use std::collections::BTreeMap;
-
-use bokforing_core::types::Money;
-
-use crate::amount::split;
 
 pub struct Sie4Writer {
     output: Vec<u8>,
@@ -37,7 +36,8 @@ pub struct Sie4Voucher {
 
 pub struct Sie4VoucherLine {
     pub account_number: u16,
-    pub amount: Money,
+    /// Belopp i öre, debet positivt.
+    pub amount_ore: i64,
     pub date: String,
     pub description: String,
 }
@@ -71,12 +71,7 @@ impl Sie4Writer {
         Self { output: Vec::new() }
     }
 
-    pub fn write_header(&mut self, company: &Sie4Company, program_name: &str, program_version: &str) {
-        let generated = chrono::Utc::now().format("%Y%m%d").to_string();
-        self.write_header_generated(company, program_name, program_version, &generated);
-    }
-
-    /// Som [`Sie4Writer::write_header`] men med ett angivet `#GEN`-datum.
+    /// Filhuvudet. `generated` blir `#GEN`, `YYYYMMDD`; datumet kommer från bokföringens klocka.
     pub fn write_header_generated(
         &mut self,
         company: &Sie4Company,
@@ -87,7 +82,11 @@ impl Sie4Writer {
         self.write_line("#FLAGGA 0");
         self.write_line("#FORMAT PC8");
         self.write_line("#SIETYP 4");
-        self.write_line(&format!("#PROGRAM {} {}", quote(program_name), quote(program_version)));
+        self.write_line(&format!(
+            "#PROGRAM {} {}",
+            quote(program_name),
+            quote(program_version)
+        ));
         self.write_line(&format!("#GEN {}", generated));
         self.write_line(&format!("#FNAMN {}", quote(&company.name)));
         self.write_line(&format!("#ORGNR {}", company.org_number.replace('-', "")));
@@ -107,15 +106,27 @@ impl Sie4Writer {
     }
 
     pub fn write_opening_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!("#IB 0 {} {}", account_number, format_sie_amount(amount_ore)));
+        self.write_line(&format!(
+            "#IB 0 {} {}",
+            account_number,
+            format_sie_amount(amount_ore)
+        ));
     }
 
     pub fn write_closing_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!("#UB 0 {} {}", account_number, format_sie_amount(amount_ore)));
+        self.write_line(&format!(
+            "#UB 0 {} {}",
+            account_number,
+            format_sie_amount(amount_ore)
+        ));
     }
 
     pub fn write_result_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!("#RES 0 {} {}", account_number, format_sie_amount(amount_ore)));
+        self.write_line(&format!(
+            "#RES 0 {} {}",
+            account_number,
+            format_sie_amount(amount_ore)
+        ));
     }
 
     pub fn write_vouchers(&mut self, vouchers: &[Sie4Voucher]) {
@@ -126,7 +137,13 @@ impl Sie4Writer {
 
     /// `#VER serie nr datum "text" regdatum "sign"` följt av raderna.
     pub fn write_voucher(&mut self, v: &Sie4Voucher, reg_date: Option<&str>, sign: Option<&str>) {
-        let mut head = format!("#VER {} {} {} {}", v.series, v.number, v.date, quote(&v.description));
+        let mut head = format!(
+            "#VER {} {} {} {}",
+            v.series,
+            v.number,
+            v.date,
+            quote(&v.description)
+        );
         match (reg_date, sign) {
             (Some(r), Some(s)) => head.push_str(&format!(" {} {}", r, quote(s))),
             (Some(r), None) => head.push_str(&format!(" {}", r)),
@@ -139,7 +156,7 @@ impl Sie4Writer {
             self.write_line(&format!(
                 "\t#TRANS {} {{}} {} {} {}",
                 line.account_number,
-                format_sie_amount(line.amount.ore()),
+                format_sie_amount(line.amount_ore),
                 line.date,
                 quote(&line.description)
             ));
@@ -170,7 +187,7 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
     let mut movement: BTreeMap<u16, i64> = BTreeMap::new();
     for record in &e.vouchers {
         for line in &record.voucher.lines {
-            *movement.entry(line.account_number).or_default() += line.amount.ore();
+            *movement.entry(line.account_number).or_default() += line.amount_ore;
         }
     }
     let mut accounts: Vec<u16> = opening.keys().chain(movement.keys()).copied().collect();
@@ -178,7 +195,12 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
     accounts.dedup();
 
     let mut w = Sie4Writer::new();
-    w.write_header_generated(&e.company, &e.program_name, &e.program_version, &e.generated);
+    w.write_header_generated(
+        &e.company,
+        &e.program_name,
+        &e.program_version,
+        &e.generated,
+    );
     w.write_accounts(&e.accounts);
     let is_balance = |account: u16| account < 3000;
     for &a in accounts.iter().filter(|a| is_balance(**a)) {
@@ -193,7 +215,11 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
         w.write_result_balance(a, res);
     }
     for record in &e.vouchers {
-        w.write_voucher(&record.voucher, record.reg_date.as_deref(), record.sign.as_deref());
+        w.write_voucher(
+            &record.voucher,
+            record.reg_date.as_deref(),
+            record.sign.as_deref(),
+        );
     }
     w.finish()
 }
@@ -201,7 +227,8 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
 /// Belopp i SIE: punkt som decimaltecken, decimaler bara när de behövs.
 /// Tecknet tas från beloppet, inte från kronorna, så att -0,50 blir `-0.50`.
 fn format_sie_amount(ore: i64) -> String {
-    let (sign, kronor, rest) = split(ore);
+    let abs = ore.unsigned_abs();
+    let (sign, kronor, rest) = (if ore < 0 { "-" } else { "" }, abs / 100, abs % 100);
     if rest == 0 {
         format!("{sign}{kronor}")
     } else {
@@ -245,6 +272,7 @@ fn utf8_to_cp437(s: &str) -> Vec<u8> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -268,7 +296,10 @@ mod tests {
     #[test]
     fn quotes_and_backslashes_are_escaped() {
         assert_eq!(quote("Kassa"), "\"Kassa\"");
-        assert_eq!(quote("Bokhandeln \"Ord\" AB"), "\"Bokhandeln \\\"Ord\\\" AB\"");
+        assert_eq!(
+            quote("Bokhandeln \"Ord\" AB"),
+            "\"Bokhandeln \\\"Ord\\\" AB\""
+        );
         assert_eq!(quote("C:\\temp"), "\"C:\\\\temp\"");
         assert_eq!(quote("två\nrader"), "\"två rader\"");
     }
@@ -284,15 +315,16 @@ mod tests {
     #[test]
     fn basic_sie4_generation() {
         let mut writer = Sie4Writer::new();
-        writer.write_header(
+        writer.write_header_generated(
             &Sie4Company {
                 name: "Test AB".to_string(),
                 org_number: "559000-1234".to_string(),
                 fiscal_year_start: "20260101".to_string(),
                 fiscal_year_end: "20261231".to_string(),
             },
-            "Bokforing",
+            "Bokis",
             "0.1.0",
+            "20261201",
         );
         writer.write_accounts(&[Sie4Account {
             number: 1910,
@@ -311,7 +343,7 @@ mod tests {
     fn line(account: u16, ore: i64, text: &str) -> Sie4VoucherLine {
         Sie4VoucherLine {
             account_number: account,
-            amount: Money::from_ore(ore),
+            amount_ore: ore,
             date: "20260315".into(),
             description: text.into(),
         }
@@ -329,10 +361,26 @@ mod tests {
             program_version: "0.1.0".into(),
             generated: "20261113".into(),
             accounts: vec![
-                Sie4Account { number: 1930, name: "Företagskonto".into(), sru_code: None },
-                Sie4Account { number: 2081, name: "Aktiekapital".into(), sru_code: None },
-                Sie4Account { number: 3010, name: "Försäljning".into(), sru_code: None },
-                Sie4Account { number: 6570, name: "Bankkostnader".into(), sru_code: None },
+                Sie4Account {
+                    number: 1930,
+                    name: "Företagskonto".into(),
+                    sru_code: None,
+                },
+                Sie4Account {
+                    number: 2081,
+                    name: "Aktiekapital".into(),
+                    sru_code: None,
+                },
+                Sie4Account {
+                    number: 3010,
+                    name: "Försäljning".into(),
+                    sru_code: None,
+                },
+                Sie4Account {
+                    number: 6570,
+                    name: "Bankkostnader".into(),
+                    sru_code: None,
+                },
             ],
             opening_balances: vec![(1930, 2_500_000), (2081, -2_500_000)],
             vouchers: vec![
@@ -371,16 +419,25 @@ mod tests {
         assert!(text.contains("#UB 0 2081 -25000\n"));
         assert!(text.contains("#RES 0 3010 -1250\n"));
         assert!(text.contains("#RES 0 6570 0.50\n"));
-        assert!(!text.contains("#IB 0 3010"), "resultatkonton har ingen ingående balans");
+        assert!(
+            !text.contains("#IB 0 3010"),
+            "resultatkonton har ingen ingående balans"
+        );
         assert!(text.contains("#VER A 2 20260331 \"Bankavgift\" 20260401 \"henrik\"\n"));
-        assert!(text.contains("#TRANS 1930 {} -0.50 20260315 \"\"\n"), "litet negativt belopp behåller tecknet");
+        assert!(
+            text.contains("#TRANS 1930 {} -0.50 20260315 \"\"\n"),
+            "litet negativt belopp behåller tecknet"
+        );
         assert!(text.contains("#GEN 20261113\n"));
     }
 
     #[test]
     fn export_round_trips_through_sie_parser() {
         let bytes = export_year(&sample_year());
-        assert_eq!(sie_parser::detect_encoding(&bytes), sie_parser::Encoding::Cp437);
+        assert_eq!(
+            sie_parser::detect_encoding(&bytes),
+            sie_parser::Encoding::Cp437
+        );
         let src = sie_parser::decode_cp437(&bytes);
         let doc = sie_parser::document::read(&src).expect("sie-parser läser exporten");
         assert_eq!(doc.company.name, "Bokhandeln \"Ord & Bild\" AB");
@@ -391,7 +448,10 @@ mod tests {
         assert_eq!(doc.vouchers.len(), 2);
         let first = &doc.vouchers[0];
         assert_eq!(first.text, "Sålt \"special\" till kund");
-        assert_eq!(first.registration_date.map(|d| d.to_string()).as_deref(), Some("20260316"));
+        assert_eq!(
+            first.registration_date.map(|d| d.to_string()).as_deref(),
+            Some("20260316")
+        );
         assert_eq!(doc.vouchers[1].rows[1].amount.to_string(), "-0.50");
         // Utgående balans = ingående balans + årets verifikationer.
         let computed = doc

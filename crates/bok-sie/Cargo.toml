@@ -1,0 +1,14 @@
+[package]
+name = "bok-sie"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bokis: SIE 4-export av ett räkenskapsår"
+
+[dependencies]
+
+[dev-dependencies]
+sie-parser = "0.2"
+
+[lints]
+workspace = true

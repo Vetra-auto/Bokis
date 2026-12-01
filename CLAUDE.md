@@ -1,42 +1,25 @@
-# CLAUDE.md — Bokföringssystem
+# CLAUDE.md — Bokis
 
-Svenskt bokföringssystem byggt som local-first desktop-app.
-
-## Tech stack
-- **Rust** (workspace med 5 crates)
-- **Tauri 2** (desktop-shell)
-- **Leptos** (WASM-frontend)
-- **SQLite** (WAL mode, lokal databas)
+Svensk bokföring där en AI-agent föreslår och en människa godkänner och signerar. Allt i Rust,
+SQLite som lagring, inget grafiskt program: `bok` på kommandoraden och webbsidorna i `bok-review`,
+`bok-insyn` och `bok-fjarr`.
 
 ## Arbetsflöde
 
-1. Bygg: `cargo build`
-2. Testa: `cargo test`
-3. Kör desktop-app: `cargo tauri dev` (i crates/bokforing-tauri/)
-
-## Projektstruktur
-
-```
-crates/
-  bokforing-core/    — Ren domänlogik (types, ledger, correction, period, hash_chain)
-  bokforing-db/      — SQLite-schema, migrationer, queries
-  bokforing-export/  — SIE4, CSV, JSON-export
-  bokforing-ui/      — Leptos WASM-komponenter
-  bokforing-tauri/   — Tauri 2 desktop-shell, commands
-```
+- Bygg: `cargo build -p bok-cli -p bok-mcp -p bok-review -p bok-fjarr`
+- Testa: `cargo test -p <crate>`, en crate i taget
+- Hela flödet: `scripts/e2e-ai-first.sh`, `scripts/e2e-bokslut-ink2.sh` och `scripts/e2e-checklista.sh`,
+  var och en med en katalog som inte finns
+- Crates, schema och granskningar: `docs/utveckling.md`
 
 ## Nyckelprinciper
 
-- **Append-only**: Bokförda poster (status='posted') får aldrig ändras direkt
-- **Rättelser**: Alltid via reverseringspost + ny post, med CorrectionLink
-- **Hashkedja**: Audit events har SHA-256 kedja (varje event hashar föregående)
-- **Pengar i öre**: Alla belopp lagras som i64 i öre (10050 = 100,50 kr)
-- **Periodlåsning**: open → under_review → closed → locked (permanent)
-- **7 års retention**: Ingen data får raderas inom retentionstid
-
-## Databas
-
-- SQLite med WAL mode, foreign_keys=ON
-- Migrationer körs vid appstart via sqlx::migrate!()
-- UUID som TEXT, tidsstämplar som ISO 8601 TEXT
-- Migrationsnamnkonvention: `YYYYMMDD######_beskrivning.sql`
+- **Bara `bok-store` skriver.** Varje skrivning är en transaktion med en händelse i den hashkedjade
+  behandlingshistoriken.
+- **Bokfört ändras aldrig.** Rättelser görs med en ny verifikation som pekar på den gamla. Spärrarna
+  sitter i schemat (triggers), inte bara i koden.
+- **Agenten föreslår, människan godkänner.** Ett godkännande kräver en signatur med nyckeln.
+- **Pengar i öre** som `i64`.
+- **Schemat ändras genom nya versioner.** `schema_v1.sql` och de andra som redan finns redigeras aldrig.
+- **Det publika arkivet** får inte innehålla riktiga kontonummer, personuppgifter eller namn på
+  maskiner. BAS-kontoplanen ingår inte.

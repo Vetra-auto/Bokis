@@ -39,6 +39,10 @@ tidsstämpeltjänst redan har signerat, och en verifikation utan giltig signatur
 
 Beslutet prövas igen om en agent någon gång ska köras med skal på samma dator som databasen.
 
-De småfrågor som stod här och inte hängde på `bokd` lever vidare i planen: om skrivbordsappen
-(`bokforing-tauri` och de gamla crates:en) ska tas bort, och att `bok` fortsätter fungera lokalt
-för provböcker och e2e-skripten.
+Två småfrågor som stod här hängde inte på `bokd`:
+
+- `bok` fortsätter att fungera lokalt, för provböcker och för e2e-skripten.
+- Skrivbordsappen, den första versionen i Tauri, togs bort 2026-12-01. Revisorn och ekonomen behöver
+  bara läsa, och det gör de i webbläsaren genom insynen, med en egen länk var (`bok insyn lank`). Ett
+  eget program att installera och uppdatera hos dem gav inget utöver det. SIE-exporten, som var den
+  enda del `bok` använde ur appens crates, ligger nu i `bok-sie`.

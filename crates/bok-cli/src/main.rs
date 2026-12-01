@@ -32,6 +32,9 @@ use anyhow::{Context, Result, anyhow, bail};
 use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand};
 
+use bok_sie::{
+    Sie4Account, Sie4Company, Sie4Export, Sie4Voucher, Sie4VoucherLine, Sie4VoucherRecord,
+};
 use bok_store::bok_core::canonical::sha256_hex;
 use bok_store::bok_core::security::SecurityLevel;
 use bok_store::bok_core::signature::parse_public_key;
@@ -40,9 +43,6 @@ use bok_store::bok_core::{AccountNumber, PeriodStatus, Series, VoucherRef};
 use bok_store::{
     AccountChange, Actor, Channel, FiscalYear, NewAttachment, NewBook, NewProposal,
     ProposalCounterparty, ProposalRowOutcome, Provenance, Store, StoreError,
-};
-use bokforing_export::sie4::{
-    Sie4Account, Sie4Company, Sie4Export, Sie4Voucher, Sie4VoucherLine, Sie4VoucherRecord,
 };
 
 use archive::{Archive, FileCheck};
@@ -1338,7 +1338,7 @@ fn sie_bytes(store: &Store, y: &FiscalYear) -> Result<Vec<u8>> {
                     .iter()
                     .map(|l| Sie4VoucherLine {
                         account_number: l.account.value(),
-                        amount: bokforing_core::types::Money::from_ore(l.net().ore()),
+                        amount_ore: l.net().ore(),
                         date: sie_date(v.date),
                         description: l.text.clone().unwrap_or_default(),
                     })
@@ -1372,7 +1372,7 @@ fn sie_bytes(store: &Store, y: &FiscalYear) -> Result<Vec<u8>> {
         opening_balances,
         vouchers,
     };
-    Ok(bokforing_export::sie4::export_year(&export))
+    Ok(bok_sie::export_year(&export))
 }
 
 fn export_sie(ctx: &Ctx, year: Option<&str>, out: &Path) -> Result<()> {

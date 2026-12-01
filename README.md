@@ -127,7 +127,6 @@ Vill du hellre signera med en nyckelfil än med en YubiKey väljer du det med
 - [Insyn för revisor och Skatteverket](docs/insyn.md)
 - [Lagkontrollen](docs/lagkontroll.md) och [agentmätningen](docs/agentmatning-2026-11-14.md)
 - [Utveckling](docs/utveckling.md): crates, schema och granskningar
-- [Skrivbordsappen](docs/skrivbordsappen.md), den första versionen av Bokis
 
 ## Licens
 
