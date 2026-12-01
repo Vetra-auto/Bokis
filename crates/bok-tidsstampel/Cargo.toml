@@ -1,0 +1,21 @@
+[package]
+name = "bok-tidsstampel"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Bokis: RFC 3161-tidsstämplar för behandlingshistorikens senaste hash – förfrågan, svar och verifiering med openssl ts"
+
+[dependencies]
+hex = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+# En tidsstämpeltjänst med egen testrot, för Bokis tester och e2e-skript.
+test-tsa = []
+
+[dev-dependencies]
+bok-tidsstampel = { path = ".", features = ["test-tsa"] }
+
+[lints]
+workspace = true

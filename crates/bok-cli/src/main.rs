@@ -21,6 +21,7 @@ mod render;
 mod rules_cmd;
 mod signer;
 mod sysdoc;
+mod timestamp_cmd;
 mod year_archive;
 mod year_end_cmd;
 
@@ -125,6 +126,9 @@ enum Command {
     /// Deklarationer ur bokföringen: inkomstdeklaration 2 som SRU-filer.
     #[command(subcommand, visible_alias = "deklaration")]
     Declaration(declaration_cmd::DeclarationCmd),
+    /// RFC 3161-tidsstämplar på behandlingshistorikens senaste hash.
+    #[command(subcommand, visible_alias = "tidsstampel")]
+    Timestamp(timestamp_cmd::TimestampCmd),
     /// Årsredovisningen enligt K2: styrelsens texter, HTML att skriva ut och kontrollerna.
     #[command(subcommand, visible_alias = "arsredovisning")]
     AnnualReport(annual_report_cmd::AnnualReportCmd),
@@ -591,6 +595,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Inventory(cmd) => inventory_cmd::inventory(&ctx, cmd)?,
         Command::Declaration(cmd) => declaration_cmd::declaration(&ctx, cmd)?,
         Command::AnnualReport(cmd) => annual_report_cmd::annual_report(&ctx, cmd)?,
+        Command::Timestamp(cmd) => timestamp_cmd::timestamp(&ctx, cmd)?,
         Command::Inspect(args) => insyn_cmd::insyn(&ctx, args)?,
         Command::YearArchive { target, year } => {
             year_archive::write(&ctx, year.as_deref(), &target)?
@@ -1251,6 +1256,19 @@ fn verify(ctx: &Ctx) -> Result<ExitCode> {
             .push(format!("{} hör inte hemma i arkivet", path.display()));
     }
     report.checks.push(foreign);
+    // Tidsstämplarna: hashen i svaret, och signaturen om BOKIS_TSA_CA är satt.
+    let ca = timestamp_cmd::ca_path(None);
+    let (n, problems) = timestamp_cmd::check_all(&store, ca.as_deref())?;
+    report.checks.push(bok_store::Check {
+        name: if ca.is_some() {
+            "Tidsstämplarna är signerade av tjänsten och gäller kedjans hashar"
+        } else {
+            "Tidsstämplarna gäller kedjans hashar (signaturen prövas med BOKIS_TSA_CA)"
+        },
+        checked: n,
+        problems,
+        ..Default::default()
+    });
     render::report(&report);
     if report.is_ok() {
         println!("Bokföringen är intakt.");

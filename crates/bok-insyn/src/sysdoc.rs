@@ -367,6 +367,21 @@ pub fn render_with(
             .filter(|e| e.action == bok_store::CLOCK_ACCEPTED)
             .count()
     )?;
+    let stamps = store.timestamps()?;
+    writeln!(
+        w,
+        "Kedjans senaste hash kan tidsstämplas av en tidsstämpeltjänst enligt RFC 3161 \
+         (`bok tidsstampel skapa`); bara hashen lämnar datorn, svaret sparas som en händelse och \
+         `bok verifiera` prövar det. Historiken har {} tidsstämplar{}.",
+        stamps.len(),
+        stamps
+            .last()
+            .map(|t| format!(
+                ", den senaste på händelse {} ({})",
+                t.stamped_seq, t.tsa_time
+            ))
+            .unwrap_or_default()
+    )?;
     writeln!(
         w,
         "Kopior skrivs med `bok kopia skapa <mål>` till en plats utanför datorn och kontrolleras med \

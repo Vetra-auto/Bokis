@@ -104,8 +104,41 @@ impl Store {
                 self.verify_security_level()?,
                 self.verify_bank()?,
                 self.verify_rules()?,
+                self.verify_timestamps()?,
             ],
         })
+    }
+
+    /// Tidsstämplarna: varje stämplad händelse finns och har den hash som
+    /// stämplades. Svarets signatur prövas utanför lagret (`bok verifiera`).
+    fn verify_timestamps(&self) -> Result<Check> {
+        let mut c = check("Tidsstämplarna gäller händelser i kedjan");
+        for t in self.timestamps()? {
+            c.checked += 1;
+            let stored: Option<String> = self
+                .conn()
+                .query_row(
+                    "SELECT hash FROM handelser WHERE seq = ?1",
+                    params![t.stamped_seq],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match stored {
+                None => c.problems.push(format!(
+                    "tidsstämpel {}: händelse {} finns inte",
+                    t.event_seq, t.stamped_seq
+                )),
+                Some(h) if h != t.hash => c.problems.push(format!(
+                    "tidsstämpel {}: händelse {} har en annan hash än den som stämplades",
+                    t.event_seq, t.stamped_seq
+                )),
+                Some(_) if t.response.is_empty() => c
+                    .problems
+                    .push(format!("tidsstämpel {}: svaret saknas", t.event_seq)),
+                Some(_) => {}
+            }
+        }
+        Ok(c)
     }
 
     /// Bankraderna: avstämda om de ligger i en stängd eller låst period, och

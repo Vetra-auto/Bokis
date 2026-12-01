@@ -365,6 +365,7 @@ dependencies = [
  "bok-mcp",
  "bok-sru",
  "bok-store",
+ "bok-tidsstampel",
  "bokforing-core",
  "bokforing-export",
  "chrono",
@@ -511,6 +512,7 @@ dependencies = [
 name = "bok-store"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bok-arkivplan",
  "bok-core",
  "bok-inventarier",
@@ -518,6 +520,16 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "bok-tidsstampel"
+version = "0.1.0"
+dependencies = [
+ "bok-tidsstampel",
+ "hex",
  "tempfile",
  "thiserror 2.0.18",
 ]

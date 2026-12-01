@@ -250,6 +250,35 @@ avtal behöver inte periodiseras enligt K2 (5 000 kr för räkenskapsår som bö
 **Skatt.** Överskottet avrundas nedåt till helt tiotal kronor och skatten är 20,6 % av det. Är
 skatten redan bokförd föreslås bara skillnaden.
 
+## Tidsstämplar (RFC 3161)
+
+Behandlingshistoriken är en hashkedja. En tidsstämpel från en tidsstämpeltjänst (TSA) på kedjans
+senaste hash visar att hela historiken fram till dess fanns vid tidpunkten och inte har skrivits om
+efteråt, utan att man behöver lita på datorns klocka. Bara hashen (SHA-256) och ett slumptal lämnar
+datorn; svaret sparas oförändrat som händelsen `tidsstampel.skapad`.
+
+```bash
+bok tidsstampel skapa --tsa http://<tjänstens adress> --ca tjanstens-rot.pem   # eller BOKIS_TSA och BOKIS_TSA_CA
+bok tidsstampel lista
+bok tidsstampel kontrollera --ca tjanstens-rot.pem
+BOKIS_TSA_CA=tjanstens-rot.pem bok verifiera     # prövar också signaturerna
+```
+
+Ingen tjänst är förvald, och utan `--tsa` eller `BOKIS_TSA` gör Bokis ingenting. Vilken tjänst
+bokföringen ska lita på är ett beslut för företaget. Slagen av tjänster:
+
+- **Kvalificerade tidsstämpeltjänster enligt eIDAS-förordningen (EU) nr 910/2014**, som finns i
+  EU-ländernas förtroendelistor. De har starkast rättslig verkan och kostar oftast pengar.
+- **Certifikatutfärdares tidsstämpeltjänster**, som många utfärdare erbjuder fritt för
+  kodsignering. De följer RFC 3161 men är inte kvalificerade.
+- **Fria tjänster** som drivs av enskilda eller föreningar.
+
+Ange tjänstens http-adress som den står i tjänstens dokumentation; bara `http://` stöds, eftersom
+svaret är signerat av tjänsten och kontrolleras. Hämta tjänstens rotcertifikat (PEM) från
+tjänsten och ange det med `--ca`, så verifieras svaret innan det sparas, och med `BOKIS_TSA_CA` vid
+`bok verifiera`. Kräver `openssl` (OpenSSL 3) på datorn. En tidsstämpel per dag eller per stängd
+period räcker gott; ett schemalagt jobb kan köra `bok tidsstampel skapa` efter nattens kopia.
+
 ## Årsredovisning enligt K2
 
 Årsredovisningen för ett mindre aktiebolag tas fram ur bokföringen: resultaträkningen enligt K2

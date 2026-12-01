@@ -19,6 +19,7 @@ members = [
     "crates/bok-bokslut",
     "crates/bok-arkivplan",
     "crates/bok-arsredovisning",
+    "crates/bok-tidsstampel",
     "crates/bokforing-core",
     "crates/bokforing-db",
     "crates/bokforing-export",

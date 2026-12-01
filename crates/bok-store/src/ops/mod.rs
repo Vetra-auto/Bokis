@@ -14,6 +14,7 @@ mod reconcile;
 pub(crate) mod rules;
 pub(crate) mod security;
 mod setup;
+pub(crate) mod timestamps;
 
 use chrono::{DateTime, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, Row, params};

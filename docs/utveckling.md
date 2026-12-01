@@ -27,6 +27,7 @@ cargo test -p bok-store                  # och så vidare, en crate i taget
 | `bok-deklaration` | Inkomstdeklaration 2 (INK2, INK2R, INK2S) ur saldobalansen. Fältförteckningen och kontokopplingen är data, och bolagsskatten räknas här |
 | `bok-arkivplan` | Arkivplanen som data: delarna (original, säkerhetskopia, arkivpaket, papper), kontrollen av filen, iakttagelser mot BFL och BFNAR och bevarandetiden |
 | `bok-arsredovisning` | Årsredovisningen enligt K2: uppställningarna, eget kapital ur BAS-kontona, hela kronor utan avrundningsfel, noter, förvaltningsberättelse, kontroller och HTML |
+| `bok-tidsstampel` | RFC 3161-tidsstämplar med `openssl ts`: förfrågan på en hash, en liten HTTP-klient, tolkning och verifiering mot tjänstens rot, och en testtjänst med egen rot (funktionen `test-tsa`) |
 | `bok-bokslut` | Bokslutsposterna som förslag i serie B: avskrivningar, avyttring, periodisering och bolagsskatt, och deklarationens indata ur lagret |
 | `bok-fjarr` | Bokis på distans: agenten ansluter över HTTPS med OAuth och kopplingskod, och telefonen skickar kvittofoton med en personlig länk |
 

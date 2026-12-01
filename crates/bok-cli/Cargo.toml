@@ -16,6 +16,7 @@ bok-archive = { path = "../bok-archive" }
 bok-backup = { path = "../bok-backup" }
 bok-arsredovisning = { path = "../bok-arsredovisning" }
 bok-bokslut = { path = "../bok-bokslut" }
+bok-tidsstampel = { path = "../bok-tidsstampel" }
 bok-deklaration = { path = "../bok-deklaration" }
 bok-sru = { path = "../bok-sru" }
 bok-bank = { path = "../bok-bank" }
@@ -35,4 +36,5 @@ sie-parser = "0.2"
 tempfile = "3"
 
 [dev-dependencies]
+bok-tidsstampel = { path = "../bok-tidsstampel", features = ["test-tsa"] }
 sie-parser = "0.2"
