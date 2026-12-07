@@ -1,7 +1,8 @@
 //! `bok bokslut`: förslag om årets resultat, ingående balans, årets
-//! avskrivningar, periodiseringar och bolagsskatt. Förslagen granskas och
-//! bokförs som alla andra, med `bok godkann` och nyckeln. Avskrivningar,
-//! periodiseringar och skatt hanteras i [`crate::year_end_cmd`].
+//! avskrivningar, periodiseringar, periodiseringsfond och bolagsskatt.
+//! Förslagen granskas och bokförs som alla andra, med `bok godkann` och
+//! nyckeln. Avskrivningar, periodiseringar, periodiseringsfond och skatt
+//! hanteras i [`crate::year_end_cmd`].
 
 use anyhow::Result;
 use clap::Subcommand;
@@ -43,6 +44,9 @@ pub enum ClosingCmd {
     /// Föreslår en periodisering av en förutbetald eller upplupen kostnad eller intäkt (serie B).
     #[command(visible_alias = "periodisera")]
     Accrual(crate::year_end_cmd::AccrualArgs),
+    /// Föreslår avsättning till periodiseringsfond, högst 25 % av överskottet (serie B).
+    #[command(visible_alias = "periodiseringsfond")]
+    Reserve(crate::year_end_cmd::ReserveArgs),
     /// Räknar bolagsskatten ur deklarationens överskott och föreslår den (serie B).
     #[command(visible_alias = "skatt")]
     Tax(crate::year_end_cmd::TaxArgs),
@@ -55,6 +59,7 @@ pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
         }
         ClosingCmd::Accrual(args) => return crate::year_end_cmd::accrual(ctx, args),
         ClosingCmd::Tax(args) => return crate::year_end_cmd::tax(ctx, args),
+        ClosingCmd::Reserve(args) => return crate::year_end_cmd::reserve(ctx, args),
         other => other,
     };
     let mut store = ctx.open()?;
@@ -83,7 +88,10 @@ pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
             let y = resolve_year(&store, year.as_deref())?;
             store.propose_opening_balances(&actor, y.id)?
         }
-        ClosingCmd::Depreciation { .. } | ClosingCmd::Accrual(_) | ClosingCmd::Tax(_) => {
+        ClosingCmd::Depreciation { .. }
+        | ClosingCmd::Accrual(_)
+        | ClosingCmd::Tax(_)
+        | ClosingCmd::Reserve(_) => {
             unreachable!("hanteras ovan")
         }
     };

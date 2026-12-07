@@ -11,6 +11,8 @@
 //! - [`depreciation`] – årets avskrivningar ur inventarieregistret, och
 //!   avstämningen av registret mot huvudboken.
 //! - [`disposal`] – försäljning och utrangering av ett inventarium.
+//! - [`reserve`] – avsättning till periodiseringsfond, högst 25 % av
+//!   överskottet.
 //! - [`tax`] – bolagsskatten ur deklarationens överskott.
 //! - [`input`] – deklarationens indata ur lagret.
 //! - [`annual`] – årsredovisningens indata ur lagret.
@@ -22,6 +24,7 @@ pub mod depreciation;
 pub mod disposal;
 pub mod input;
 pub mod proposal;
+pub mod reserve;
 pub mod tax;
 
 use thiserror::Error;

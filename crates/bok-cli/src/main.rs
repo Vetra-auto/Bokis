@@ -115,7 +115,7 @@ enum Command {
     /// Arkivplanen: vad som arkiveras, var, hur ofta och hur det kontrolleras.
     #[command(subcommand, visible_alias = "arkivplan")]
     ArchivePlan(archive_plan_cmd::ArchivePlanCmd),
-    /// Bokslut: förslag om avskrivningar, periodiseringar, skatt och årets resultat (serie B)
+    /// Bokslut: förslag om avskrivningar, periodiseringar, periodiseringsfond, skatt och årets resultat (serie B)
     /// och ingående balans för nästa år (serie I).
     #[command(subcommand, visible_alias = "bokslut")]
     Closing(closing::ClosingCmd),

@@ -26,6 +26,30 @@ pub struct TaxOutcome {
     pub booked: Money,
 }
 
+/// Deklarationen för räkenskapsåret ur saldobalansen, eller ett fel om den
+/// inte klarar sina kontroller.
+pub(crate) fn checked_declaration(
+    store: &Store,
+    year: &FiscalYear,
+    manual: Vec<(String, ManualValue)>,
+) -> Result<Declaration> {
+    let input = declaration_input(store, year, manual)?;
+    let declaration = Declaration::compute_bas(&input)?;
+    let failed: Vec<String> = declaration
+        .checks
+        .iter()
+        .filter(|c| !c.ok)
+        .map(|c| c.name.clone())
+        .collect();
+    if !failed.is_empty() {
+        return Err(ClosingError::Invalid(format!(
+            "deklarationen klarar inte kontrollerna: {}",
+            failed.join("; ")
+        )));
+    }
+    Ok(declaration)
+}
+
 /// Räknar bolagsskatten för räkenskapsåret och föreslår skillnaden mot den
 /// bokförda.
 pub fn propose_tax(
@@ -42,20 +66,7 @@ pub fn propose_tax(
             "skatten bokförs på ett resultatkonto mot ett balanskonto, inte {expense} och {liability}"
         )));
     }
-    let input = declaration_input(store, year, manual)?;
-    let declaration = Declaration::compute_bas(&input)?;
-    let failed: Vec<String> = declaration
-        .checks
-        .iter()
-        .filter(|c| !c.ok)
-        .map(|c| c.name.clone())
-        .collect();
-    if !failed.is_empty() {
-        return Err(ClosingError::Invalid(format!(
-            "deklarationen klarar inte kontrollerna: {}",
-            failed.join("; ")
-        )));
-    }
+    let declaration = checked_declaration(store, year, manual)?;
     let booked = store.account_balance(expense, year.end)?;
     let difference = Money::from_ore(declaration.tax.tax_ore - booked.ore());
     if difference.is_zero() {

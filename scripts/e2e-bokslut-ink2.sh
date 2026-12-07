@@ -2,9 +2,9 @@
 # Provar bokslutet och inkomstdeklarationen från början till slut i en ny
 # provbokföring med en engångsnyckel (nivå mjukvara) och ett påhittat bolag:
 # verifikationer, inventarieregistret, agentens avskrivningsförslag genom
-# bok-mcp, periodisering med återföring, bolagsskatt, årets resultat,
-# INK2 som SRU-filer, Stripes saldohistorik som bankkonto, årsredovisningen
-# enligt K2, insynen som export och en full verifiering.
+# bok-mcp, periodisering med återföring, periodiseringsfond, bolagsskatt,
+# årets resultat, INK2 som SRU-filer, Stripes saldohistorik som bankkonto,
+# årsredovisningen enligt K2, insynen som export och en full verifiering.
 #
 #   cargo build -p bok-cli -p bok-mcp
 #   scripts/e2e-bokslut-ink2.sh /tmp/bokis-bokslut     # katalogen får inte finnas
@@ -68,6 +68,8 @@ cat > "$WORK/konton.txt" <<'EOF'
 1930;Företagskonto
 2081;Aktiekapital
 2099;Årets resultat
+2125;Periodiseringsfond 2025
+2126;Periodiseringsfond 2026
 2512;Beräknad inkomstskatt
 2611;Utgående moms på försäljning inom Sverige, 25 %
 2641;Debiterad ingående moms
@@ -79,6 +81,7 @@ cat > "$WORK/konton.txt" <<'EOF'
 6570;Bankkostnader
 7010;Löner till kollektivanställda
 7832;Avskrivningar på inventarier och verktyg
+8811;Avsättning till periodiseringsfond
 8314;Skattefria ränteintäkter
 8910;Skatt som belastar årets resultat
 8999;Årets resultat
@@ -136,7 +139,12 @@ echo "-- en faktura under 7 000 kr periodiseras inte utan --anda:"
 "$BOK" bokslut periodisera --year 2026 --kind forutbetald-kostnad --account 5420 --amount 6000 \
     --from 2026-12-01 --to 2027-05-31 --text "Licens" 2>&1 | tail -1 || true
 
-echo "== 6. Bolagsskatt och årets resultat"
+echo "== 6. Periodiseringsfond, bolagsskatt och årets resultat"
+# Taket först, före skatten: 25 % av överskottet, på kontot "Periodiseringsfond 2026".
+"$BOK" bokslut periodiseringsfond --year 2026 --belopp 999999 2>&1 | tail -1 || true
+"$BOK" bokslut periodiseringsfond --year 2026
+approve_last
+"$BOK" bokslut periodiseringsfond --year 2026 | tail -1
 "$BOK" bokslut skatt --year 2026
 approve_last
 "$BOK" bokslut skatt --year 2026

@@ -1,4 +1,4 @@
-//! `bok bokslut avskrivningar|periodisera|skatt`: bokslutsposterna som
+//! `bok bokslut avskrivningar|periodisera|periodiseringsfond|skatt`: bokslutsposterna som
 //! förslag i serie B, räknade av `bok-bokslut`.
 
 use anyhow::{Context, Result, anyhow};
@@ -60,6 +60,25 @@ pub struct TaxArgs {
     /// Skuldkontot för skatten.
     #[arg(long, default_value = "2512")]
     liability_account: AccountNumber,
+}
+
+#[derive(Args)]
+pub struct ReserveArgs {
+    /// Räkenskapsåret [standard: året som omfattar i dag].
+    #[arg(long)]
+    year: Option<String>,
+    /// Hur mycket som ska vara avsatt för året [standard: taket, 25 % av överskottet].
+    #[arg(long, visible_alias = "belopp")]
+    amount: Option<String>,
+    /// Uppgift för hand till deklarationen, FÄLT=BELOPP, till exempel 4.6a=1200.
+    #[arg(long = "falt", value_name = "FÄLT=VÄRDE")]
+    fields: Vec<String>,
+    /// Kostnadskontot för avsättningen.
+    #[arg(long, default_value = "8811")]
+    expense_account: AccountNumber,
+    /// Fondkontot [standard: kontot som heter "Periodiseringsfond <år>"].
+    #[arg(long, visible_alias = "fondkonto")]
+    fund_account: Option<AccountNumber>,
 }
 
 pub fn depreciation(ctx: &Ctx, year: Option<&str>) -> Result<()> {
@@ -148,6 +167,51 @@ pub fn tax(ctx: &Ctx, a: TaxArgs) -> Result<()> {
     );
     match outcome.proposed {
         None => println!("Rätt skatt är redan bokförd; inget förslag."),
+        Some(p) => {
+            println!();
+            show_proposal(&store, &p)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn reserve(ctx: &Ctx, a: ReserveArgs) -> Result<()> {
+    let mut store = ctx.open()?;
+    let y = resolve_year(&store, a.year.as_deref())?;
+    let manual = a
+        .fields
+        .iter()
+        .map(|f| parse_manual(f))
+        .collect::<Result<Vec<_>>>()?;
+    let amount = a
+        .amount
+        .as_deref()
+        .map(|s| Money::parse(s).with_context(|| format!("{s} är inget belopp")))
+        .transpose()?;
+    let outcome = bok_bokslut::reserve::propose_reserve(
+        &mut store,
+        &ctx.actor(),
+        &y,
+        manual,
+        amount,
+        a.expense_account,
+        a.fund_account,
+        Provenance::default(),
+    )?;
+    println!(
+        "Överskott före avsättningen {} kr; högst 25 % får avsättas (IL 30 kap. 5 §): {}.",
+        bok_deklaration::summary::grouped(outcome.base),
+        render::amount(outcome.max)
+    );
+    println!(
+        "Avsättning {} på {}. Redan bokfört på {}: {}.",
+        render::amount(outcome.amount),
+        outcome.fund_account,
+        a.expense_account,
+        render::amount(outcome.booked)
+    );
+    match outcome.proposed {
+        None => println!("Avsättningen är redan bokförd; inget förslag."),
         Some(p) => {
             println!();
             show_proposal(&store, &p)?;

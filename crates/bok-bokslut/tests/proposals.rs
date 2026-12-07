@@ -7,7 +7,7 @@
 use chrono::{NaiveDate, TimeZone, Utc};
 
 use bok_bokslut::accrual::{Accrual, AccrualKind};
-use bok_bokslut::{depreciation, disposal, tax};
+use bok_bokslut::{depreciation, disposal, reserve, tax};
 use bok_core::signature::SoftwareSigner;
 use bok_core::voucher::Line;
 use bok_core::{AccountNumber, Money, Series};
@@ -70,6 +70,9 @@ fn book() -> Book {
         (1790, "Övriga förutbetalda kostnader och upplupna intäkter"),
         (1930, "Företagskonto"),
         (2081, "Aktiekapital"),
+        (2125, "Periodiseringsfond 2025"),
+        (2126, "Periodiseringsfond 2026"),
+        (2136, "Periodiseringsfond 2026 – nr 2"),
         (2512, "Beräknad inkomstskatt"),
         (2611, "Utgående moms på försäljning inom Sverige, 25 %"),
         (2990, "Övriga upplupna kostnader och förutbetalda intäkter"),
@@ -79,6 +82,7 @@ fn book() -> Book {
         (6310, "Företagsförsäkringar"),
         (7832, "Avskrivningar på inventarier och verktyg"),
         (7973, "Förlust vid avyttring av maskiner och inventarier"),
+        (8811, "Avsättning till periodiseringsfond"),
         (8910, "Skatt som belastar årets resultat"),
     ]
     .into_iter()
@@ -365,4 +369,136 @@ fn tax_on_the_surplus_with_non_deductible_costs_added_back() {
     assert!(again.proposed.is_none());
     assert_eq!(again.declaration.tax.tax_ore, 2_060_000);
     assert!(again.declaration.is_ok());
+}
+
+/// Försäljning 100 000 kr och ej avdragsgill representation 2 005 kr:
+/// överskottet är 100 000 kr.
+fn surplus_of_100_000(b: &mut Book) {
+    b.post(
+        d(2026, 6, 1),
+        "Aktiekapital",
+        vec![
+            Line::debit(acc(1930), kr(25_000)),
+            Line::credit(acc(2081), kr(25_000)),
+        ],
+    );
+    b.post(
+        d(2026, 9, 1),
+        "Försäljning",
+        vec![
+            Line::debit(acc(1930), kr(125_000)),
+            Line::credit(acc(3001), kr(100_000)),
+            Line::credit(acc(2611), kr(25_000)),
+        ],
+    );
+    b.post(
+        d(2026, 10, 1),
+        "Kundmiddag",
+        vec![
+            Line::debit(acc(6072), kr(2_005)),
+            Line::credit(acc(1930), kr(2_005)),
+        ],
+    );
+}
+
+fn propose_reserve(
+    b: &mut Book,
+    amount: Option<Money>,
+) -> bok_bokslut::Result<reserve::ReserveOutcome> {
+    let year = b.year;
+    reserve::propose_reserve(
+        &mut b.store,
+        &b.human,
+        &year,
+        vec![],
+        amount,
+        acc(8811),
+        None,
+        Provenance::default(),
+    )
+}
+
+#[test]
+fn the_reserve_is_a_quarter_of_the_surplus_and_lowers_the_tax() {
+    let mut b = book();
+    surplus_of_100_000(&mut b);
+    let outcome = propose_reserve(&mut b, None).unwrap();
+    assert_eq!(outcome.base, 100_000);
+    assert_eq!(outcome.max, kr(25_000));
+    // Kontot som heter "Periodiseringsfond 2026", inte 2025 eller "nr 2".
+    assert_eq!(outcome.fund_account, acc(2126));
+    let p = outcome.proposed.unwrap();
+    assert_eq!(b.store.proposal(p.id).unwrap().series, Series::B);
+    assert!(b.balance(8811).is_zero(), "ett förslag bokför inget");
+    b.approve(p.id);
+    assert_eq!(b.balance(8811), kr(25_000));
+    assert_eq!(b.balance(2126), kr(-25_000));
+
+    // Bokförd avsättning läggs tillbaka i underlaget: samma tak, inget nytt förslag.
+    let again = propose_reserve(&mut b, None).unwrap();
+    assert_eq!(again.base, 100_000);
+    assert!(again.proposed.is_none());
+
+    // Skatten räknas på överskottet efter avsättningen: 75 000 kr.
+    let year = b.year;
+    let t = tax::propose_tax(
+        &mut b.store,
+        &b.human,
+        &year,
+        vec![],
+        acc(8910),
+        acc(2512),
+        Provenance::default(),
+    )
+    .unwrap();
+    assert_eq!(t.declaration.tax.taxable, 75_000);
+    assert_eq!(t.declaration.tax.tax_ore, 1_545_000);
+}
+
+#[test]
+fn a_smaller_reserve_can_be_raised_but_never_above_the_cap() {
+    let mut b = book();
+    surplus_of_100_000(&mut b);
+    let err = propose_reserve(&mut b, Some(kr(25_001)))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("mer än taket"), "{err}");
+    let err = propose_reserve(&mut b, Some(kr(-1)))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("negativ"), "{err}");
+
+    let p = propose_reserve(&mut b, Some(kr(10_000)))
+        .unwrap()
+        .proposed
+        .unwrap();
+    b.approve(p.id);
+    assert_eq!(b.balance(2126), kr(-10_000));
+    // Upp till taket: förslaget bokför bara skillnaden.
+    let up = propose_reserve(&mut b, None).unwrap();
+    let p = up.proposed.unwrap();
+    assert!(
+        p.notes.iter().any(|n| n.contains("Redan avsatt")),
+        "{:?}",
+        p.notes
+    );
+    b.approve(p.id);
+    assert_eq!(b.balance(8811), kr(25_000));
+    assert_eq!(b.balance(2126), kr(-25_000));
+}
+
+#[test]
+fn a_deficit_gives_no_reserve() {
+    let mut b = book();
+    b.post(
+        d(2026, 6, 1),
+        "Försäkring",
+        vec![
+            Line::debit(acc(6310), kr(4_000)),
+            Line::credit(acc(1930), kr(4_000)),
+        ],
+    );
+    let outcome = propose_reserve(&mut b, None).unwrap();
+    assert_eq!(outcome.max, Money::ZERO);
+    assert!(outcome.proposed.is_none());
 }

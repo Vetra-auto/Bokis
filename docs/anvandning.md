@@ -154,6 +154,7 @@ bok arkivplan visa
 
 # Bokslut: förslag som du granskar och bokför med nyckeln som alla andra (se Bokslut nedan)
 bok bokslut avskrivningar --year 2026     # serie B: årets avskrivningar ur inventarieregistret
+bok bokslut periodiseringsfond --year 2026   # serie B: högst 25 % av överskottet, före skatten
 bok bokslut skatt --year 2026             # serie B: bolagsskatten ur deklarationens överskott
 bok bokslut resultat --year 2026          # serie B: årets resultat från 8999 till 2099 (--equity-account 2019 för EF)
 bok ar lagg-till 2027
@@ -205,12 +206,12 @@ Blir marginalen för perioden negativ redovisas ruta 07 som 0 kr, och `bok moms`
 och försäljningen på ett konto med momskod 38, utan moms. `bok moms` påminner om att beloppet i
 ruta 38 också ska med i den periodiska sammanställningen, som du lämnar själv.
 
-## Bokslut: inventarier, periodiseringar och skatt
+## Bokslut: inventarier, periodiseringar, periodiseringsfond och skatt
 
 Bokslutsposterna blir förslag i serie B, daterade räkenskapsårets sista dag, som du granskar och
 bokför med `bok godkann` som alla andra. Bokis räknar beloppen; ingenting bokförs utan din
 signatur, och samma förslag läggs inte två gånger. Ordningen nedan är den naturliga: avskrivningar
-och periodiseringar först, sedan skatten och sist årets resultat.
+och periodiseringar först, sedan periodiseringsfonden, skatten och sist årets resultat.
 
 ```bash
 # Inventarieregistret. Anskaffningen bokförs som vanligt (till exempel 1220), sedan registreras den.
@@ -227,6 +228,10 @@ bok bokslut avskrivningar --year 2026
 # --aterfor lägger också återföringen på nästa års första dag.
 bok bokslut periodisera --year 2026 --kind forutbetald-kostnad --account 6310 --amount 12000 \
     --from 2026-11-01 --to 2027-10-31 --text "Företagsförsäkring" --aterfor
+
+# Avsättning till periodiseringsfond (debet 8811, kredit kontot som heter "Periodiseringsfond 2026").
+# Utan --belopp föreslås taket; --fondkonto om kontoplanen saknar kontot.
+bok bokslut periodiseringsfond --year 2026   # --belopp 20000 för mindre än taket
 
 # Bolagsskatten ur deklarationens överskott (debet 8910, kredit 2512)
 bok bokslut skatt --year 2026             # --falt 4.14a=150000 för underskott från tidigare år
@@ -250,6 +255,15 @@ Momsen på en försäljning anges från fakturan med `--vat`; Bokis räknar aldr
 **Periodisering.** Andelen räknas per dag. En utgift eller inkomst under 7 000 kr per faktura eller
 avtal behöver inte periodiseras enligt K2 (5 000 kr för räkenskapsår som började före 2026);
 `--anda` periodiserar ändå.
+
+**Periodiseringsfond.** Ett aktiebolag får avsätta högst 25 % av överskottet, räknat utan
+avdraget för själva avsättningen (IL 30 kap. 5 §); taket avrundas nedåt till hela kronor och ett
+större belopp vägras. Är något redan avsatt för året föreslås bara skillnaden. Föreslå fonden före
+skatten: deklarationen läser avsättningen ur kontona (8811 i INK2R 3.22, fonden i 2.29), så skatten
+räknas på överskottet efter avsättningen. Fanns det fonder vid årets ingång anges schablonintäkten
+med `--falt 4.6a=…` till både fonden och skatten; förslaget påminner om det. Fonden ska återföras
+senast det sjätte beskattningsåret efter avsättningen (IL 30 kap. 7 §), och det gör du själv med
+en verifikation (8819 mot fondkontot).
 
 **Skatt.** Överskottet avrundas nedåt till helt tiotal kronor och skatten är 20,6 % av det. Är
 skatten redan bokförd föreslås bara skillnaden.
@@ -420,5 +434,6 @@ bok deklaration ink2 --year 2026 ~/deklaration-2026 --postnr 12345 --postort Sm�
   under fliken Deklaration i insynen, och inventarieregistret under fliken Inventarier.
 
 Granska sammanställningen mot årsredovisningen innan du lämnar in. Bokis gör inte
-årsredovisningen, och fält som kräver bedömning (periodiseringsfond, koncernbidrag, underskott,
-fastigheter) fylls bara i med `--falt`.
+årsredovisningen, och fält som kräver bedömning (koncernbidrag, underskott, fastigheter) fylls
+bara i med `--falt`. En avsättning till periodiseringsfond bokförs med `bok bokslut periodiseringsfond`
+och hamnar i deklarationen från kontona.
