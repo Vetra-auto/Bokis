@@ -340,8 +340,22 @@ mot taxonomins elementlista (`crates/bok-arsredovisning/data/k2-element.txt`): v
 kända och icke-abstrakta begrepp, rätt kontexter och enheter, och att balansräkningen balanserar och
 resultatet stämmer. Fasta texter och värdelistor prövas mot taxonomins egna värden
 (`crates/bok-arsredovisning/data/k2-varden.txt`, uttagna ur taxonomipaketet med
-`scripts/taxonomi-varden.py`). Bolagsverket validerar mer vid inlämningen, och inlämningen gör
-företaget själv; Bokis skickar inget.
+`scripts/taxonomi-varden.py`), och markeringen ska hålla sig till XHTML 1.1, som inline-XBRL
+kräver. Bolagsverket validerar mer vid inlämningen, och inlämningen gör företaget själv; Bokis
+skickar inget.
+
+Före inlämningen kan filerna prövas i Arelle (Apache 2.0) mot hela taxonomin. Lägg Arelle i en egen
+miljö och taxonomipaketet från taxonomier.se bredvid, utan att packa upp det:
+
+```bash
+uv venv arelle && VIRTUAL_ENV=arelle uv pip install arelle-release
+arelle/bin/arelleCmdLine --file arsredovisning-2026.xhtml \
+  --packages taxonomi-paket-2026-08-31.zip --validate --calc=c11r --formula=run
+```
+
+Första körningen hämtar XBRL:s egna scheman och tar några minuter. Går filen igenom skriver Arelle
+bara rader som börjar med `[info]`; varje fel har sin kod inom hakparentes, till exempel
+`[arelle:xhtmlClassError]`. Gör samma sak med fastställelseintyget.
 
 Det som taggas utöver räkningarna:
 

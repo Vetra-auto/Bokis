@@ -10,8 +10,9 @@
 //!
 //! Sidan har inget JavaScript och inga externa resurser. All text från
 //! texterna och kontoplanen escapas. Varje del börjar på en ny sida vid
-//! utskrift. Markeringen är välformad XML (till exempel `<br/>`), så att den
-//! också fungerar som XHTML.
+//! utskrift. Markeringen är välformad XML (till exempel `<br/>`) och håller
+//! sig till XHTML 1.1, som inline-XBRL kräver: `div` i stället för `section`
+//! och inga tomma attribut. Arelle har prövat det (2026-12-07).
 
 use std::fmt::Write as _;
 
@@ -329,7 +330,8 @@ fn row(
     then: Option<Option<String>>,
 ) -> String {
     let mut s = format!(
-        "<tr class=\"{class}\"><td>{}</td><td class=\"n\">{}</td><td class=\"b\">{}</td>",
+        "{}<td>{}</td><td class=\"n\">{}</td><td class=\"b\">{}</td>",
+        tr_open(class),
         esc(title),
         note.map(|n| n.to_string()).unwrap_or_default(),
         now.unwrap_or_default()
@@ -359,7 +361,7 @@ fn income_statement(r: &AnnualReport, t: Tagger, out: &mut String) {
     let (now_ctx, then_ctx) = (period_ctx(0), period_ctx(1));
     let cell =
         |v: i64, title: &str, ctx: &str| t.amount(v, concepts::income(title).map(|c| (c, ctx)));
-    let _ = writeln!(out, "<section class=\"del\"><h2>Resultaträkning</h2>");
+    let _ = writeln!(out, "<div class=\"del\"><h2>Resultaträkning</h2>");
     out.push_str(&table_head(
         &format!("{} – {}", y.start, y.end),
         p.map(|p| format!("{} – {}", p.start, p.end)),
@@ -427,7 +429,7 @@ fn income_statement(r: &AnnualReport, t: Tagger, out: &mut String) {
             }
         }
     }
-    out.push_str("</table></section>\n");
+    out.push_str("</table></div>\n");
 }
 
 fn balance_sheet(r: &AnnualReport, t: Tagger, out: &mut String) {
@@ -445,7 +447,7 @@ fn balance_sheet(r: &AnnualReport, t: Tagger, out: &mut String) {
             p.map(|_| then.map(|v| cell(v, title, &then_ctx))),
         )
     };
-    let _ = writeln!(out, "<section class=\"del\"><h2>Balansräkning</h2>");
+    let _ = writeln!(out, "<div class=\"del\"><h2>Balansräkning</h2>");
     out.push_str(&table_head(
         &y.end.to_string(),
         p.map(|p| p.end.to_string()),
@@ -588,7 +590,7 @@ fn balance_sheet(r: &AnnualReport, t: Tagger, out: &mut String) {
         y.total_equity_and_liabilities_kr(),
         p.map(|p| p.total_equity_and_liabilities_kr()),
     ));
-    out.push_str("</table></section>\n");
+    out.push_str("</table></div>\n");
 }
 
 fn plain(name: &'static str) -> Concept {
@@ -603,7 +605,7 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
     let y = r.current();
     let p0 = period_ctx(0);
     let b0 = balance_ctx(0);
-    out.push_str("<section><h2>Förvaltningsberättelse</h2>\n<h3>Verksamheten</h3>\n");
+    out.push_str("<div><h2>Förvaltningsberättelse</h2>\n<h3>Verksamheten</h3>\n");
     out.push_str("<h4>Allmänt om verksamheten</h4>\n");
     out.push_str(&format!(
         "<div>{}</div>\n",
@@ -692,7 +694,7 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
             r.equity_changes.iter().map(f).sum()
         };
         let mut tr = |title: &str, class: &str, cells: Vec<String>, last: String| {
-            let _ = write!(out, "<tr class=\"{class}\"><td>{}</td>", esc(title));
+            let _ = write!(out, "{}<td>{}</td>", tr_open(class), esc(title));
             for c in cells {
                 let _ = write!(out, "<td class=\"b\">{c}</td>");
             }
@@ -855,7 +857,7 @@ fn management_report(r: &AnnualReport, t: Tagger, out: &mut String) {
     }
     out.push_str(
         "<p>Bolagets resultat och ställning i övrigt framgår av följande resultat- och \
-        balansräkning med noter.</p>\n</section>\n",
+        balansräkning med noter.</p>\n</div>\n",
     );
 }
 
@@ -863,7 +865,7 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
     let p0 = period_ctx(0);
     let b0 = balance_ctx(0);
     let opening = opening_ctx(r);
-    out.push_str("<section class=\"del\"><h2>Noter</h2>\n");
+    out.push_str("<div class=\"del\"><h2>Noter</h2>\n");
     for n in &r.notes {
         let _ = writeln!(out, "<h3>Not {} {}</h3>", n.number, esc(&n.title));
         match &n.body {
@@ -914,7 +916,8 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
                         };
                         let _ = writeln!(
                             out,
-                            "<tr class=\"{class}\"><td>{}</td><td class=\"b\">{}</td></tr>",
+                            "{}<td>{}</td><td class=\"b\">{}</td></tr>",
+                            tr_open(class),
                             esc(title),
                             cell
                         );
@@ -924,7 +927,7 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
             }
         }
     }
-    out.push_str("</section>\n");
+    out.push_str("</div>\n");
 }
 
 fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
@@ -936,7 +939,7 @@ fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
     };
     let _ = writeln!(
         out,
-        "<section><h2>Underskrifter</h2>\n<p>{} den {date}</p>",
+        "<div><h2>Underskrifter</h2>\n<p>{} den {date}</p>",
         esc(s.place.trim())
     );
     for p in &s.signers {
@@ -968,7 +971,7 @@ fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
             )
         );
     }
-    out.push_str("</section>\n");
+    out.push_str("</div>\n");
 }
 
 /// Fastställelseintyget (ÅRL 8 kap. 3 §) med taxonomins fasta texter. Samma
@@ -978,7 +981,7 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
     let s = &r.input.text.signing;
     let i0 = "intyg";
     let p0 = period_ctx(0);
-    let mut out = String::from("<section><h2>Fastställelseintyg</h2>\n<p>");
+    let mut out = String::from("<div><h2>Fastställelseintyg</h2>\n<p>");
     let _ = write!(
         out,
         "{} den {}.</p>\n<p>",
@@ -1029,7 +1032,7 @@ pub fn certificate(r: &AnnualReport, t: Tagger) -> Option<String> {
     );
     let _ = write!(
         out,
-        "<p>{} den {date}</p>\n<div class=\"underskrift\">{} {}<br/>{}</div>\n</section>\n",
+        "<p>{} den {date}</p>\n<div class=\"underskrift\">{} {}<br/>{}</div>\n</div>\n",
         esc(s.place.trim()),
         t.text(
             "se-comp-base:UnderskriftFaststallelseintygForetradareTilltalsnamn",
@@ -1117,4 +1120,14 @@ pub fn page(r: &AnnualReport) -> String {
         esc(&year_label(y)),
         body(r)
     )
+}
+
+/// `<tr>` med klass, eller utan attribut när klassen är tom: inline-XBRL kräver XHTML 1.1,
+/// där ett tomt `class` inte är tillåtet.
+fn tr_open(class: &str) -> String {
+    if class.is_empty() {
+        "<tr>".to_string()
+    } else {
+        format!("<tr class=\"{class}\">")
+    }
 }

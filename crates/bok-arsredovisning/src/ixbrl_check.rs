@@ -4,6 +4,8 @@
 //! utan taxonomins scheman och utan någon tjänst:
 //!
 //! - att filen är välformad XML och hänvisar till rätt taxonomi,
+//! - att markeringen håller sig till XHTML 1.1, som inline-XBRL bygger på: inga
+//!   HTML5-element som `section` och inga tomma `class` (Arelle underkänner båda),
 //! - att varje tagg finns i elementlistan (`data/k2-element.txt`), inte är
 //!   abstrakt och är numerisk när den taggas som belopp,
 //! - att kontexten finns och har rätt periodtyp, och att belopp har en enhet
@@ -85,6 +87,27 @@ fn parse_number(text: &str, format: &str) -> Option<f64> {
 
 /// Kontrollerar en iXBRL-fil mot elementlistan. `schema` är den
 /// ingångspunkt filen ska hänvisa till.
+/// Element som finns i HTML5 men inte i XHTML 1.1. Inline-XBRL 1.1 validerar
+/// mot XHTML 1.1, så de underkänns av en fullständig validerare som Arelle.
+const HTML5_ONLY: &[&str] = &[
+    "section",
+    "article",
+    "aside",
+    "header",
+    "footer",
+    "nav",
+    "main",
+    "figure",
+    "figcaption",
+    "mark",
+    "time",
+    "details",
+    "summary",
+    "template",
+    "output",
+    "data",
+];
+
 pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
     let mut report = IxbrlReport::default();
     let mut problems = Vec::new();
@@ -111,9 +134,19 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
                 let empty = matches!(event, Event::Empty(_));
+                if HTML5_ONLY.contains(&name.as_str()) {
+                    problems.push(format!(
+                        "<{name}> finns inte i XHTML 1.1, som inline-XBRL kräver"
+                    ));
+                }
                 for a in e.attributes().flatten() {
                     if let Some(p) = a.key.as_ref().strip_prefix(b"xmlns:") {
                         prefixes.insert(String::from_utf8_lossy(p).into_owned());
+                    }
+                    if a.key.as_ref() == b"class" && a.value.is_empty() {
+                        problems.push(format!(
+                            "<{name}> har ett tomt class, som XHTML 1.1 inte tillåter"
+                        ));
                     }
                 }
                 match name.as_str() {
@@ -330,6 +363,29 @@ mod tests {
         assert_eq!(parse_number("1,5", "ixt:numcomma"), Some(1.5));
         assert_eq!(parse_number("12 3a", "ixt:numspacecomma"), None);
         assert_eq!(parse_number("1", "ixt:okand"), None);
+    }
+
+    #[test]
+    fn html5_elements_and_empty_classes_are_found() {
+        let t = Taxonomy::bundled();
+        let r = check(
+            "<html><body><section><table><tr class=\"\"><td>1</td></tr></table></section></body></html>",
+            "s",
+            &t,
+        );
+        let all = r.problems.join("\n");
+        assert!(all.contains("<section> finns inte i XHTML 1.1"), "{all}");
+        assert!(all.contains("<tr> har ett tomt class"), "{all}");
+        let ok = check(
+            "<html><body><div class=\"del\"><table><tr><td>1</td></tr></table></div></body></html>",
+            "s",
+            &t,
+        );
+        assert!(
+            !ok.problems.iter().any(|p| p.contains("XHTML 1.1")),
+            "{:?}",
+            ok.problems
+        );
     }
 
     #[test]
