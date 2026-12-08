@@ -920,8 +920,35 @@ fn annual_report_through_the_command_line() {
     let history = env.ok(&["historik"]);
     assert!(history.contains("arsredovisning.text.satt") && history.contains("export.skapad"));
 
-    // iXBRL: utan stämma bara årsredovisningen, med stämma också intyget.
+    // iXBRL: utan dag för underskriften ingen fil. Med två företrädare som
+    // skriver under olika dagar, utan stämma bara årsredovisningen, med
+    // stämma också intyget.
     let dir = env.path("ixbrl");
+    let err = env.fails(&[
+        "arsredovisning",
+        "ixbrl",
+        dir.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
+    assert!(
+        err.contains("dag för underskriften saknas för Kim Exempel"),
+        "{err}"
+    );
+    let dated = include_str!("../../../docs/arsredovisning-exempel.json").replace(
+        "{\"namn\": \"Kim Exempel\", \"roll\": \"Styrelseledamot\"}",
+        "{\"namn\": \"Kim Exempel\", \"roll\": \"Styrelseledamot\", \"datum\": \"2027-03-10\"},\n      \
+         {\"namn\": \"Alex Prov\", \"roll\": \"Styrelseledamot\", \"datum\": \"2027-03-12\"}",
+    );
+    assert!(dated.contains("Alex Prov"));
+    std::fs::write(&text, &dated).unwrap();
+    env.ok(&[
+        "arsredovisning",
+        "text",
+        text.to_str().unwrap(),
+        "--year",
+        "2026",
+    ]);
     let out = env.ok(&[
         "arsredovisning",
         "ixbrl",
@@ -942,7 +969,8 @@ fn annual_report_through_the_command_line() {
         "2026",
     ]);
     assert!(err.contains("finns redan"), "{err}");
-    let with_meeting = include_str!("../../../docs/arsredovisning-exempel.json").replace(
+    assert!(xhtml.contains(">2027-03-12</ix:nonNumeric>"), "sista dagen");
+    let with_meeting = dated.replace(
         "\"ovriga_noter\": []",
         "\"ovriga_noter\": [],\n  \"faststallelse\": {\"stamma\": \"2027-05-20\", \
          \"intygare\": {\"namn\": \"Kim Exempel\", \"roll\": \"Styrelseledamot\"}}",

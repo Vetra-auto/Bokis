@@ -168,6 +168,11 @@ echo "== 7b. Årsredovisningen enligt K2"
 "$BOK" arsredovisning skriv "$WORK/arsredovisning-2026.html" --year 2026 | tail -1
 grep -o "<h1>Årsredovisning för [^<]*</h1>" "$WORK/arsredovisning-2026.html"
 grep -c "<h2>" "$WORK/arsredovisning-2026.html"
+echo "-- iXBRL kräver en dag för varje underskrift:"
+"$BOK" arsredovisning ixbrl "$WORK/ixbrl" --year 2026 2>&1 | tail -1 || true
+sed 's/"ort": "Exempelstad",/"ort": "Exempelstad",\n    "datum": "2027-03-10",/' \
+    "$ROOT/docs/arsredovisning-exempel.json" > "$WORK/texter.json"
+"$BOK" arsredovisning text "$WORK/texter.json" --year 2026
 "$BOK" arsredovisning ixbrl "$WORK/ixbrl" --year 2026 | tail -4
 head -c 300 "$WORK/ixbrl/arsredovisning-2026.xhtml"; echo
 

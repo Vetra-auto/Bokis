@@ -442,6 +442,7 @@ mod tests {
                 role: "Styrelseledamot".into(),
                 given_name: None,
                 family_name: None,
+                date: None,
             },
             date: None,
         });

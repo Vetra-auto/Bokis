@@ -153,6 +153,14 @@ fn ixbrl(ctx: &Ctx, dir: &Path, year: Option<&str>) -> Result<()> {
             y.label()
         );
     }
+    let undated = report.input.text.signing.undated();
+    if !undated.is_empty() {
+        bail!(
+            "dag för underskriften saknas för {}; Bolagsverket kräver en dag för varje företrädare \
+             (undertecknande.datum, eller datum per företrädare i texterna). Ingen iXBRL-fil skrivs",
+            undated.join(", ")
+        );
+    }
     let taxonomy = Taxonomy::bundled();
     let label = y.label().replace('/', "-");
     let mut files = vec![(

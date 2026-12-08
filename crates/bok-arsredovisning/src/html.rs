@@ -933,7 +933,7 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
 fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
     let s = &r.input.text.signing;
     let p0 = period_ctx(0);
-    let date = match s.date {
+    let date = match s.completed_on() {
         Some(d) => t.date("se-gen-base:UndertecknandeArsredovisningDatum", &p0, d),
         None => date_or_blank(None),
     };
@@ -962,6 +962,14 @@ fn signatures(r: &AnnualReport, t: Tagger, out: &mut String) {
             ),
             t.member("se-gen-base:UnderskriftHandlingRoll", &p0, 3, &esc(&p.role))
         );
+        // Varje företrädares dag, som Bolagsverket kräver (kontroll 1214).
+        let inner = match s.date_of(p) {
+            Some(d) => format!(
+                "{inner}<br/>{}",
+                t.member("se-gen-base:UndertecknandeDatum", &p0, 4, &d.to_string())
+            ),
+            None => format!("{inner}<br/>{}", date_or_blank(None)),
+        };
         let _ = writeln!(
             out,
             "<div class=\"underskrift\">{}</div>",

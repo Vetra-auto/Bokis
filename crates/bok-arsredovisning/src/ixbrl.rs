@@ -170,6 +170,7 @@ mod tests {
                 role: "Styrelseledamot".into(),
                 given_name: None,
                 family_name: None,
+                date: None,
             },
             date: Some(d(2027, 5, 25)),
         });
@@ -517,6 +518,49 @@ mod tests {
         // Det otaggade står kvar synligt, och filen är ändå giltig.
         let c = check(&doc, ENTRY_POINT, &Taxonomy::bundled());
         assert!(c.is_ok(), "{:#?}", c.problems);
+    }
+
+    #[test]
+    fn each_signer_has_a_tagged_date_and_the_report_is_dated_by_the_last() {
+        let mut i = input();
+        let first = i.text.signing.signers[0].clone();
+        i.text.signing.signers = vec![
+            Signer {
+                date: Some(d(2027, 3, 10)),
+                ..first.clone()
+            },
+            Signer {
+                name: "Alex Prov".into(),
+                date: Some(d(2027, 3, 12)),
+                ..first
+            },
+        ];
+        assert!(i.text.signing.undated().is_empty());
+        let r = AnnualReport::build(i);
+        let doc = annual_report(&r);
+        for day in ["2027-03-10", "2027-03-12"] {
+            assert!(
+                doc.contains(&format!(
+                    "<ix:nonNumeric name=\"se-gen-base:UndertecknandeDatum\" contextRef=\"period0\" order=\"4\">{day}</ix:nonNumeric>"
+                )),
+                "{day}"
+            );
+        }
+        assert!(doc.contains(
+            "name=\"se-gen-base:UndertecknandeArsredovisningDatum\" contextRef=\"period0\">2027-03-12<"
+        ));
+        let c = check(&doc, ENTRY_POINT, &Taxonomy::bundled());
+        assert!(c.is_ok(), "{:?}", c.problems);
+    }
+
+    #[test]
+    fn a_signer_without_a_date_is_named() {
+        let mut i = input();
+        i.text.signing.date = None;
+        assert_eq!(i.text.signing.undated(), vec!["Kim Exempel"]);
+        i.text.signing.date = Some(d(2027, 3, 10));
+        assert!(i.text.signing.undated().is_empty());
+        assert_eq!(i.text.signing.completed_on(), Some(d(2027, 3, 10)));
     }
 
     #[test]

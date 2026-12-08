@@ -114,7 +114,8 @@ pub struct Signing {
     /// Orten.
     #[serde(rename = "ort")]
     pub place: String,
-    /// Dagen för undertecknandet; tom lämnar en rad att fylla i för hand.
+    /// Dagen för undertecknandet, när alla skriver under samma dag; tom
+    /// lämnar en rad att fylla i för hand. En företrädare kan ha en egen dag.
     #[serde(rename = "datum", default, skip_serializing_if = "Option::is_none")]
     pub date: Option<NaiveDate>,
     /// Samtliga styrelseledamöter och en eventuell verkställande direktör.
@@ -143,6 +144,40 @@ pub struct Signer {
     /// Rollen, till exempel "Styrelseledamot" eller "Verkställande direktör".
     #[serde(rename = "roll")]
     pub role: String,
+    /// Dagen då just den här företrädaren skrev under, om den skiljer sig
+    /// från `undertecknande.datum`.
+    #[serde(rename = "datum", default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<NaiveDate>,
+}
+
+impl Signing {
+    /// Dagen då `signer` skrev under: den egna dagen, annars den gemensamma.
+    pub fn date_of(&self, signer: &Signer) -> Option<NaiveDate> {
+        signer.date.or(self.date)
+    }
+
+    /// Dagen då årsredovisningen är undertecknad: den gemensamma dagen, annars
+    /// den sista företrädarens, när alla har en dag.
+    pub fn completed_on(&self) -> Option<NaiveDate> {
+        self.date.or_else(|| {
+            self.signers
+                .iter()
+                .map(|s| s.date)
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .max()
+        })
+    }
+
+    /// Företrädarna som saknar dag för underskriften. Årsredovisningen till
+    /// Bolagsverket ska ha en dag för var och en (ÅRL 2 kap. 7 §).
+    pub fn undated(&self) -> Vec<&str> {
+        self.signers
+            .iter()
+            .filter(|s| self.date_of(s).is_none())
+            .map(|s| s.name.as_str())
+            .collect()
+    }
 }
 
 /// Fastställelseintyget på kopian till Bolagsverket.

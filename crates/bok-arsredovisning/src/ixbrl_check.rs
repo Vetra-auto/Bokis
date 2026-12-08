@@ -61,6 +61,9 @@ struct Fact {
     scale: i32,
     format: String,
     text: String,
+    /// Platsen i en tuple. Varje tuple är ett eget sammanhang, så samma
+    /// element i två tupler (två företrädare) är inte två olika värden.
+    in_tuple: bool,
 }
 
 fn attr(e: &BytesStart<'_>, key: &str) -> Option<String> {
@@ -178,6 +181,7 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
                             scale: attr(e, "scale").and_then(|s| s.parse().ok()).unwrap_or(0),
                             format: attr(e, "format").unwrap_or_default(),
                             text: String::new(),
+                            in_tuple: attr(e, "order").is_some(),
                         };
                         if empty {
                             facts.push(fact);
@@ -300,7 +304,8 @@ pub fn check(xhtml: &str, schema: &str, taxonomy: &Taxonomy) -> IxbrlReport {
                     f.name
                 ));
             }
-            if let Some(old) = texts.insert(key, text.clone())
+            if !f.in_tuple
+                && let Some(old) = texts.insert(key, text.clone())
                 && old != text
             {
                 problems.push(format!("{} i {}: två olika texter", f.name, f.context));

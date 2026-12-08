@@ -400,6 +400,11 @@ Det som taggas utöver räkningarna:
 - **Kassa och bank** utan redovisningsmedel; har bolaget redovisningsmedel (199x) står de på en
   egen rad, eftersom taxonomin har var sitt begrepp för dem.
 
+**Dagen för underskrifterna.** Skriver alla under samma dag anges den som `"datum"` under
+`"undertecknande"`; skriver de under olika dagar får varje företrädare ett eget `"datum"`. Utan dag
+skriver `skriv` en tom rad att fylla i för hand, men `ixbrl` skriver ingen fil: Bolagsverket kräver
+en dag för varje företrädare, och årsredovisningen är undertecknad den sista dagen.
+
 Undertecknarnas namn delas i tilltalsnamn och efternamn vid sista mellanslaget; ange
 `"tilltalsnamn"` och `"efternamn"` i texterna om det inte stämmer. Rollen i fastställelseintyget
 måste vara en av taxonomins: Styrelseledamot, Styrelsesuppleant, Verkställande direktör,
