@@ -52,10 +52,11 @@ bok period review 2026-03 && bok period close 2026-03 && bok period lock 2026-03
 bok journal                               # grundbok i registreringsordning
 bok ledger --account 1930                 # huvudbok med ingående balans
 bok trial-balance                         # saldobalans
+bok saldobalans --till 2026-03-15         # balansen vid slutet av en dag (--fran för en början)
 bok show A1                               # verifikationen med signatur och hashar
 bok history                               # behandlingshistoriken
 bok verify                                # serier, historikens kedja, signaturer, arkivet
-bok export sie --out bokis-2026.se        # SIE 4 med #IB, #UB och #RES
+bok export sie --out bokis-2026.se        # SIE 4 med #IB, #UB och #RES, och föregående år (-1)
 ```
 
 Positivt belopp i `--line` är debet och negativt kredit. Ett förslag kan också läggas som JSON
@@ -125,6 +126,8 @@ bok bank importera transactions-….csv --csv-account <kontonummer>   # Lunar Bu
 # verifikation stäms av mot högst en rad per bokföringskonto. Regeln stripe säger hur agenten
 # konterar.
 bok bank importera balance_history.csv --csv-account Stripe --account 1686
+# Skattekontot: Skatteverkets kontoutdrag som CSV (e-tjänsten Skattekonto) läses mot 1630.
+bok bank importera skattekonto.csv
 bok bank rader                            # rader som inte är avstämda (--all för alla)
 bok bank forslag                          # verifikationer med samma belopp, och agentens förslag
 bok bank matcha 1 A12                     # stäm av rad 1 mot A12 (beloppet på 1930 måste stämma)
@@ -132,11 +135,14 @@ bok bank matcha 2 --explanation "..."     # eller med en skriftlig förklaring
 # Pekar ett förslag på bankrader (agentens bankrad_ids) stämmer bok godkann av dem mot den nya
 # verifikationen direkt, med samma kontroller som bok bank matcha. Stämmer beloppet inte står
 # bokföringen fast och raden väntar på bok bank matcha.
-# En period med bankrader som inte är avstämda kan varken stängas eller låsas.
+# En period med bankrader som inte är avstämda kan varken stängas eller låsas. Den stängs inte
+# heller förrän ett kontoutdrag har lästs in efter periodens slut och bankens saldo vid periodens
+# slut stämmer med bokföringen. En skillnad som har en förklaring läggs in med bok avstam.
 
 # Moms: momskoden på kontot är rutan i momsdeklarationen, och den är data i kontoplanen.
 bok konto importera kontoplan.se --vat-codes docs/momskoder-bas.txt   # KONTROLLERA filen först
 bok moms 2026-03                          # eller 2026-01:2026-03, eller 2026
+bok moms 2026-03 --deklarerad             # efter inlämningen: rutorna sparas i historiken
 bok konto momskoder ändringar.txt --from 2026-07-01                   # ändringar gäller framåt
 
 # Avstämning mot ett externt saldo, till exempel skattekontot mot Skatteverket; loggas i historiken
@@ -192,6 +198,18 @@ och etiketten i `--csv-account` spelar ingen roll för det. Rader som lästes in
 igen bara med samma etikett som då. I camt.053 känns en rad igen på bankens referens
 (`AcctSvcrRef`) tillsammans med datum och belopp, eftersom en del banker numrerar om per utdrag.
 
+Exporten känns igen med svenska eller engelska rubriker och med komma, semikolon eller tab mellan
+fälten. Har en rad ett belopp i kolumnen "Utländska belopp" läggs det till texten, till exempel
+"Hosting (-456,30 EUR)".
+
+## Skattekontot
+
+Skatteverkets e-tjänst Skattekonto exporterar transaktionerna som CSV: semikolon, citattecken, hela
+kronor och raderna "Ingående saldo" och "Utgående saldo" utan datum. `bok bank importera` känner
+igen filen och läser den mot 1630 (ändra med `--account`). Saldot efter varje rad räknas ur det
+ingående, och det utgående måste stämma. Raderna stäms sedan av med `bok bank matcha` som
+bankrader, och en månad stängs först när skattekontots saldo stämmer med 1630.
+
 ## Moms
 
 Momsrapporten summerar bokförda rader per momskod med blankettens tecken och räknar fram ruta
@@ -211,7 +229,22 @@ Blir marginalen för perioden negativ redovisas ruta 07 som 0 kr, och `bok moms`
 
 **Trepartshandel (rutorna 37 och 38).** Som mellanman bokar du inköpet på ett konto med momskod 37
 och försäljningen på ett konto med momskod 38, utan moms. `bok moms` påminner om att beloppet i
-ruta 38 också ska med i den periodiska sammanställningen, som du lämnar själv.
+ruta 38 också ska med i den periodiska sammanställningen, som du lämnar själv. Detsamma gäller
+varor och tjänster till andra EU-länder i rutorna 35 och 39.
+
+**Kontroller.** `bok moms` säger till när ett försäljnings- eller momskonto (3000–3699,
+2610–2649) har bokförda rader men ingen momskod, eftersom de då inte kommer med i rapporten. Den
+gör också Skatteverkets parkontroller: ett underlag utan moms (till exempel ruta 05 med 10–12
+tomma), moms utan underlag, och moms som är mer än 25 % av underlaget.
+
+**Avräkning.** En verifikation räknas som momsavräkning när den har en rad på ett konto med
+momskod 49 (2650), eller när alla dess momsrader går i avräkningens riktning och motposten står på
+1600–1699 (till exempel 1650 eller skattekontot 1630) med eventuell öresavrundning på 3700–3799.
+
+**Deklarerade perioder.** `--deklarerad` sparar rutorna för perioden i historiken. Ändras en
+deklarerad period efteråt, genom en rättelse eller en sen verifikation, varnar `bok godkann`,
+`bok moms` och `bok verifiera` med rutorna som ändrats. Då lämnar du en rättad deklaration hos
+Skatteverket.
 
 ## Bokslut: inventarier, periodiseringar, periodiseringsfond och skatt
 
@@ -244,7 +277,21 @@ bok bokslut periodiseringsfond --year 2026   # --belopp 20000 för mindre än ta
 bok bokslut skatt --year 2026             # --falt 4.14a=150000 för underskott från tidigare år
 
 bok bokslut resultat --year 2026          # sist: årets resultat till eget kapital
+
+# Det nya året, efter årsstämman: vinstdispositionen ur 2099 (utdelning till 2898, resten till 2091)
+bok bokslut vinstdisposition --datum 2027-05-20 --utdelning 20000
 ```
+
+**Ordningen.** Varje steg räknar på det som är bokfört, så skatten, periodiseringsfonden och årets
+resultat föreslås inte medan andra förslag i året väntar på beslut. Ingående balans i nästa år
+föreslås först när alla perioder i det gamla året är stängda. Vinstdispositionen kräver att den
+ingående balansen finns på 2099; vid en förlust föreslås ingen utdelning.
+
+**Påminnelser i deklarationen.** `bok deklaration ink2` och insynens deklarationssida påminner om särskild
+löneskatt när kontona 7410–7469 har pensionskostnader (INK2 1.4), om förra årets underskott
+(4.14a) och om schablonintäkten när det fanns periodiseringsfonder vid årets ingång (4.6a). Ange
+värdena med `--falt` så tystnar påminnelserna. Överavskrivningar (30- och 20-procentsregeln) görs
+inte; de är frivilliga.
 
 **Inventarier.** Avskrivningen är linjär enligt plan: lika mycket varje månad från den månad
 inventariet tas i bruk (`--from 2026-06` om det inte är anskaffningsmånaden), som K2 tillåter.
@@ -417,7 +464,15 @@ Likvidator eller Likvidatorssuppleant.
 
 Gör bokslutsposterna först (avskrivningar, periodiseringar, skatt); årets resultat behöver inte
 vara bokfört mot eget kapital, det visas ändå som Årets resultat. Klarar årsredovisningen inte
-kontrollerna märks sidan som utkast. Insynen har en flik Årsredovisning per räkenskapsår.
+kontrollerna märks sidan som utkast. Kontrollerna prövar också datumen: underskrifterna efter
+räkenskapsårets slut, stämman efter underskrifterna och fastställelseintyget på eller efter
+stämman.
+
+Upplysningarna (`Obs:`) stoppar inte årsredovisningen, men säger vad som återstår innan den skrivs
+under: året har inte slutat, perioder är inte stängda, förslag väntar på beslut eller ingen skatt
+är bokförd fast det finns ett överskott. När eget kapital är mindre än hälften av aktiekapitalet
+påminner de om kontrollbalansräkningen (ABL 25 kap. 13 §). Konton i 1300–1399, till exempel en
+hyresdeposition, får en not om finansiella anläggningstillgångar med årets förändringar. Insynen har en flik Årsredovisning per räkenskapsår.
 Underskrifterna görs på den utskrivna eller elektroniskt undertecknade årsredovisningen, utanför
 Bokis.
 

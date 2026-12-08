@@ -75,7 +75,7 @@ fn the_bank_balance_must_match_the_books_when_a_period_closes() {
     let attachment = bank_file(&mut b, "ef", "utdrag.csv");
     let fee = with_balance(row(5, 15, -4_000, "Bankavgift"), -4_000);
     b.store
-        .import_bank_rows(&b.human, attachment, acc(1930), &[fee.clone()])
+        .import_bank_rows(&b.human, attachment, acc(1930), std::slice::from_ref(&fee))
         .unwrap();
     b.post(&b.purchase(d(2026, 3, 15), "Bankavgift", 6570, 4_000));
     b.set_today(d(2026, 4, 2));

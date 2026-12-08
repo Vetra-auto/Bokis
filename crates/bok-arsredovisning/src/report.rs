@@ -525,6 +525,7 @@ mod tests {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod checks_and_notes {
     use super::*;
     use crate::testdata::{d, input};

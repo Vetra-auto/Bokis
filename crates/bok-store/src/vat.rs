@@ -167,6 +167,9 @@ pub struct VatBox {
     pub accounts: Vec<(AccountNumber, Money)>,
 }
 
+/// Rutor som ändrats sedan deklarationen: ruta, deklarerat och nu.
+pub type BoxChanges = Vec<(String, Money, Money)>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VatReport {
     pub from: NaiveDate,
@@ -193,7 +196,7 @@ pub struct VatReport {
     /// Den senaste registrerade deklarationen för exakt den här perioden.
     pub declared: Option<VatDeclaration>,
     /// Rutor som skiljer sig från den deklarerade: ruta, deklarerat, nu.
-    pub changed_since_declared: Vec<(String, Money, Money)>,
+    pub changed_since_declared: BoxChanges,
 }
 
 /// En inlämnad momsdeklaration, som den registrerades.
@@ -211,7 +214,7 @@ pub struct VatDeclaration {
 
 impl VatDeclaration {
     /// Rutor där rapporten nu skiljer sig från det deklarerade.
-    pub fn differences(&self, report: &VatReport) -> Vec<(String, Money, Money)> {
+    pub fn differences(&self, report: &VatReport) -> BoxChanges {
         let now: BTreeMap<String, i64> = report
             .boxes
             .iter()
@@ -295,7 +298,9 @@ impl Store {
             .collect();
         // Avräkning direkt mot skattekontot eller en momsfordran: bara
         // momsrader i avräkningens riktning och en motpost på 1600–1699.
-        let mut by_voucher: BTreeMap<i64, Vec<(i64, i64, Option<&str>)>> = BTreeMap::new();
+        // Per verifikation: konto, belopp och momskod.
+        type Lines<'a> = Vec<(i64, i64, Option<&'a str>)>;
+        let mut by_voucher: BTreeMap<i64, Lines> = BTreeMap::new();
         for (voucher, account, net, code) in &lines {
             by_voucher.entry(*voucher).or_default().push((
                 *account,
@@ -590,9 +595,7 @@ impl Store {
 
     /// Deklarerade perioder där bokföringen nu ger andra rutor, den senaste
     /// deklarationen per period.
-    pub fn changed_vat_declarations(
-        &self,
-    ) -> Result<Vec<(VatDeclaration, Vec<(String, Money, Money)>)>> {
+    pub fn changed_vat_declarations(&self) -> Result<Vec<(VatDeclaration, BoxChanges)>> {
         let mut latest: BTreeMap<(NaiveDate, NaiveDate), VatDeclaration> = BTreeMap::new();
         for d in self.vat_declarations()? {
             latest.insert((d.from, d.to), d);

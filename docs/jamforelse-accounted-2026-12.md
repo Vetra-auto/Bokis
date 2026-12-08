@@ -32,32 +32,41 @@ kontrollen. Det är också rättat.
 
 ## Luckor
 
+Alla luckor utom överavskrivningarna är byggda i december 2026 (grenen `accounted-luckor`, se
+`docs/anvandning.md`). Listan står kvar med vad som gjordes.
+
 **Moms**
-- Ett intäkts- eller momskonto utan momskod faller tyst ur rapporten. Skatteverkets parkontroller (05–08 mot 10–12 och så vidare) saknas.
-- En momsavräkning mot 1650 eller direkt mot 1630 känns inte igen som avräkning.
-- Påminnelse om periodisk sammanställning finns bara för ruta 38, inte för 35 och 39 (EU-tjänster).
-- Ingen inlämnad period registreras, och inget varnar när en rättelse rör en redan deklarerad månad.
+- ~~Ett intäkts- eller momskonto utan momskod faller tyst ur rapporten. Skatteverkets parkontroller saknas.~~
+  `bok moms` varnar för konton i 3000–3699 och 2610–2649 utan momskod och gör parkontrollerna.
+- ~~En momsavräkning mot 1650 eller direkt mot 1630 känns inte igen som avräkning.~~ Känns igen.
+- ~~Påminnelse om periodisk sammanställning finns bara för ruta 38.~~ Också 35 och 39.
+- ~~Ingen inlämnad period registreras.~~ `bok moms --deklarerad`; en ändrad deklarerad period
+  varnas i `bok godkann`, `bok moms`, `bok verifiera` och insynen.
 
 **Bokslut och deklaration**
-- Inget förslag flyttar 2099 till 2091 i det nya året (vinstdispositionen). Det behövs år två.
-- Bokslutsstegen har ingen ordning eller färdigkontroll. Skatten kan föreslås medan fonden väntar, och ingående balans kan bokföras innan det gamla året är stängt.
-- Ingen påminnelse om särskild löneskatt på pensionskostnader (INK2 1.4), om underskott från förra året (4.14a) eller om schablonintäkt när fonder fanns vid årets ingång (4.6a).
-- Inga överavskrivningar (30-/20-regeln), vilket är frivilligt.
+- ~~Inget förslag flyttar 2099 till 2091.~~ `bok bokslut vinstdisposition`.
+- ~~Bokslutsstegen har ingen ordning eller färdigkontroll.~~ Skatt, fond och resultat väntar på
+  obeslutade förslag; ingående balans kräver att det gamla året är stängt.
+- ~~Ingen påminnelse om INK2 1.4, 4.14a eller 4.6a.~~ Påminnelser i deklarationen.
+- Inga överavskrivningar (30-/20-regeln), vilket är frivilligt. **Inte byggt.**
 
 **Årsredovisning**
-- Ingen varning för kontrollbalansräkning, när eget kapital är under halva aktiekapitalet (ABL 25 kap. 13 §).
-- Inga datumkontroller: året har slutat, underskrift efter årets slut, stämman efter underskrifterna.
-- Ingen kontroll att året är stängt och skatten bokförd innan rapporten skrivs.
-- Ingen not för finansiella anläggningstillgångar utanför inventarieregistret, till exempel en hyresdeposition på 1380.
+- ~~Ingen varning för kontrollbalansräkning.~~ Upplysning när eget kapital är under halva aktiekapitalet.
+- ~~Inga datumkontroller.~~ Underskrifter efter årets slut, stämman efter underskrifterna, intyget
+  efter stämman; att året har slutat står bland upplysningarna.
+- ~~Ingen kontroll att året är stängt och skatten bokförd.~~ Upplysningar, eftersom ett utkast
+  skrivs under bokslutsarbetet.
+- ~~Ingen not för finansiella anläggningstillgångar.~~ Not för 1300–1399.
 
 **Bank**
-- En period kan stängas fast bankutdraget aldrig importerats. Bankens utgående saldo jämförs inte med 1930.
-- Lunars engelska exportrubriker och kolumnen "Utländska belopp" känns inte igen.
-- Ingen avstämning av skattekontot mot Skatteverkets transaktioner.
+- ~~En period kan stängas fast bankutdraget aldrig importerats; saldot jämförs inte med 1930.~~
+  Stängningen kräver ett utdrag efter periodens slut och samma saldo, eller en avstämning med förklaring.
+- ~~Lunars engelska rubriker och "Utländska belopp".~~ Känns igen.
+- ~~Ingen avstämning av skattekontot.~~ Skatteverkets kontoutdrag läses mot 1630.
 
 **SIE och rapporter**
-- Inget föregående år i SIE (`#RAR -1`, `#UB -1`, `#RES -1`).
-- Rapporterna gäller hela år och månader; ingen balans per valfritt datum.
+- ~~Inget föregående år i SIE.~~ `#RAR -1`, `#IB -1`, `#UB -1` och `#RES -1`.
+- ~~Ingen balans per valfritt datum.~~ `bok saldobalans --fran … --till …`.
 
 ## Vyerna
 

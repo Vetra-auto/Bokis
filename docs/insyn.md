@@ -38,7 +38,7 @@ sessioner. Utan `--namn` får länken ditt namn och gäller 15 minuter.
 | Rapporter per månad | Resultaträkningen per månad och balansräkningen vid varje månads slut, konto för konto, med hela året och föregående år; varje belopp leder till kontots sida och månad |
 | Årsbokslut | Resultat- och balansräkning efter BAS-grupperna med föregående år, där varje belopp leder till kontots sida, och en bokslutskontroll: perioder stängda, bankrader avstämda, resultatet bokfört, balansräkningen balanserar, ingående balans mot föregående års utgående, ingående balans för nästa år, kontoavstämningar på bokslutsdagen |
 | Bokslutsbilagor | Varje balanskonto vid årets slut med saldot, vad det stämts av mot (bankens saldo, inventarieregistret eller ett externt saldo från `bok avstam`), skillnaden och vem som stämde av, och vem som stängde årets sista period |
-| Moms | Rutorna för året med kontona bakom, och per månad |
+| Moms | Rutorna för året med kontona bakom, och per månad med vad som deklarerats och om perioden ändrats sedan dess |
 | Bank | Bankraderna och vad var och en stämdes av mot, och kontoavstämningarna |
 | Underlag | Alla mottagna underlag med status och verifikation, även dubbletter och sådant som inte bokförts |
 | Behandlingshistorik | Antal händelser per år och kategori; en sida per år och per kategori med vem, roll, vad, när, gamla och nya värden och hash, och en utskriftsversion med alla detaljer öppna |

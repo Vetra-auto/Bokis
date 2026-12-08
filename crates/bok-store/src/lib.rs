@@ -46,7 +46,7 @@ pub use ops::insyn_access::{
 pub use ops::restore_drill::{DrillOutcome, DrillRecord, RESTORE_DRILL};
 pub use ops::security::SECURITY_LEVEL_DECIDED;
 pub use ops::timestamps::{TIMESTAMP_CREATED, TimestampRecord};
-pub use vat::{VAT_BOXES, VAT_DECLARED, VatBox, VatDeclaration, VatReport, box_title};
+pub use vat::{BoxChanges, VAT_BOXES, VAT_DECLARED, VatBox, VatDeclaration, VatReport, box_title};
 pub use verify::{Check, VerifyReport};
 pub use write::Actor;
 

@@ -636,7 +636,7 @@ fn the_declaration_reminds_of_pension_tax_last_years_deficit_and_fund_income() {
 fn the_annual_report_says_what_is_left_before_signing() {
     let mut b = book();
     surplus_of_100_000(&mut b);
-    let year = b.year.clone();
+    let year = b.year;
     let notes = bok_bokslut::annual::readiness(&b.store, &year).unwrap();
     let text = notes.join("\n");
     assert!(
