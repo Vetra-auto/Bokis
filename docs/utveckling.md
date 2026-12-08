@@ -71,6 +71,12 @@ Schemaversion 6 (`schema_v6.sql`) lägger till spärren `rattelser_en_gang`: en 
 en gång. En andra rättelse skulle vända originalets rader en gång till. Är rättelsen fel rättas den
 i sin tur.
 
+Schemaversion 7 (`schema_v7.sql`) låter en verifikation stämmas av en gång per bokföringskonto i
+stället för en gång totalt, så att en utbetalning från Stripe stäms av både mot Stripes rad (1686)
+och bankens (1930). SQLite kan inte ta bort en `UNIQUE` från en kolumn, så `bankmatchningar` byggs
+om med samma kolumner och rader, och spärrarna läggs tillbaka. Spärren per konto sitter i
+`bankmatchningar_ny`.
+
 ## Granskningar
 
 En fristående granskning av nattens kod hittade sex brister, som alla är åtgärdade och har

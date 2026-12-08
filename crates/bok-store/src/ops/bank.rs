@@ -1,4 +1,4 @@
-//! Bankrader och avstämning (schema version 2).
+//! Bankrader och avstämning (schemaversion 2, och 7 för en avstämning per konto).
 //!
 //! Raderna läses in från ett mottaget kontoutdrag och kan bara växa. En rad
 //! avstäms en gång, av en människa, antingen mot en bokförd verifikation som
@@ -291,7 +291,8 @@ impl Store {
 
     /// Stämmer av en bankrad. Bara en människa får göra det, och bara en gång
     /// per rad. En verifikation måste röra bankens bokföringskonto med exakt
-    /// radens belopp och får inte redan vara matchad mot en annan rad.
+    /// radens belopp och får inte redan vara matchad mot en annan rad på samma
+    /// bokföringskonto.
     pub fn reconcile_bank_row(
         &mut self,
         actor: &Actor,
@@ -307,17 +308,21 @@ impl Store {
             let event = match target {
                 MatchTarget::Voucher(voucher_id) => {
                     let reference = check_voucher_amount(ctx.tx, &row, *voucher_id)?;
+                    // En gång per bokföringskonto: en utbetalning från Stripe
+                    // till banken stäms av både på Stripes och bankens konto.
                     let taken: Option<i64> = ctx
                         .tx
                         .query_row(
-                            "SELECT bankrad_id FROM bankmatchningar WHERE verifikation_id = ?1",
-                            params![voucher_id],
+                            "SELECT m.bankrad_id FROM bankmatchningar m JOIN bankrader b ON b.id = m.bankrad_id
+                             WHERE m.verifikation_id = ?1 AND b.konto = ?2",
+                            params![voucher_id, i64::from(row.account)],
                             |r| r.get(0),
                         )
                         .optional()?;
                     if let Some(other) = taken {
                         return Err(StoreError::Invalid(format!(
-                            "verifikation {reference} är redan avstämd mot bankrad {other}"
+                            "verifikation {reference} är redan avstämd mot bankrad {other} på konto {}",
+                            row.account
                         )));
                     }
                     ctx.tx.execute(
@@ -354,7 +359,7 @@ impl Store {
     /// Stämmer av bankraderna som ett godkänt förslag pekade på mot den
     /// verifikation förslaget blev. Körs av granskaren direkt efter
     /// godkännandet, med samma kontroller som en avstämning för hand: rätt
-    /// belopp på bankens konto och en rad per verifikation. Varje rad blir en
+    /// belopp på bankens konto och en rad per verifikation och konto. Varje rad blir en
     /// egen händelse. En rad som inte går att stämma av lämnas kvar med
     /// orsaken; bokföringen står fast ändå.
     pub fn reconcile_proposed_rows(
@@ -526,7 +531,8 @@ impl Store {
                AND EXISTS (SELECT 1 FROM rader r0 WHERE r0.verifikation_id = v.id AND r0.konto = ?3)
                AND (SELECT COALESCE(SUM(r.debet - r.kredit), 0) FROM rader r
                     WHERE r.verifikation_id = v.id AND r.konto = ?3) = ?4
-               AND NOT EXISTS (SELECT 1 FROM bankmatchningar m WHERE m.verifikation_id = v.id)
+               AND NOT EXISTS (SELECT 1 FROM bankmatchningar m JOIN bankrader b ON b.id = m.bankrad_id
+                               WHERE m.verifikation_id = v.id AND b.konto = ?3)
              ORDER BY v.id",
         )?;
         let found: Vec<CandidateRow> = stmt

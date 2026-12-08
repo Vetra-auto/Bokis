@@ -153,7 +153,7 @@ fn reconciliation_needs_a_human_and_the_exact_amount() {
         .unwrap_err();
     assert!(err.to_string().contains("redan avstämd"), "{err}");
 
-    // En verifikation kan bara stämma av en rad.
+    // En verifikation stämmer av en rad per bokföringskonto.
     let mut same = row(9, 11, -12_500, "Kortköp Papper AB igen");
     same.post_id = post_id(9);
     let attachment = b.store.bank_row(papper).unwrap().attachment_id;
@@ -556,4 +556,126 @@ fn a_proposal_with_the_wrong_amount_is_posted_but_its_row_waits() {
             .reconciliation
             .is_none()
     );
+}
+
+#[test]
+fn a_payout_is_reconciled_on_both_accounts_but_once_on_each() {
+    // En utbetalning från Stripe till banken: 1930 debet, 1686 kredit. Den
+    // syns på bankens kontoutdrag och på Stripes saldohändelser.
+    let mut b = book();
+    b.store
+        .change_chart(
+            &b.human,
+            d(2026, 1, 1),
+            &[bok_store::AccountChange {
+                number: acc(1686),
+                name: "Fordringar för kontokort".into(),
+                active: true,
+                sru: None,
+                vat_code: None,
+            }],
+            &b.signer,
+        )
+        .unwrap();
+    let attachment = statement(&mut b);
+    let payout = b.post(&b.proposal(
+        bok_store::bok_core::Series::A,
+        d(2026, 3, 12),
+        "Utbetalning från Stripe",
+        vec![
+            bok_store::bok_core::voucher::Line::debit(acc(1930), kr(35_296)),
+            bok_store::bok_core::voucher::Line::credit(acc(1686), kr(35_296)),
+        ],
+    ));
+    let mut bank = row(10, 12, 35_296, "STRIPE");
+    bank.post_id = post_id(10);
+    let mut bank_again = row(11, 13, 35_296, "STRIPE igen");
+    bank_again.post_id = post_id(11);
+    b.store
+        .import_bank_rows(&b.human, attachment, acc(1930), &[bank, bank_again])
+        .unwrap();
+    let mut stripe = row(12, 12, -35_296, "Payout");
+    stripe.post_id = post_id(12);
+    stripe.bank_account = "Stripe".into();
+    b.store
+        .import_bank_rows(&b.human, attachment, acc(1686), &[stripe])
+        .unwrap();
+    let id = |b: &Book, text: &str| {
+        b.store
+            .bank_rows(false)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.text == text)
+            .unwrap()
+            .id
+    };
+    let (bank, bank_again, stripe) = (
+        id(&b, "STRIPE"),
+        id(&b, "STRIPE igen"),
+        id(&b, "Payout"),
+    );
+
+    assert_eq!(b.store.match_candidates(stripe, 7).unwrap().len(), 1);
+    let voucher = MatchTarget::Voucher(payout.voucher_id);
+    b.store
+        .reconcile_bank_row(&b.human, bank, &voucher)
+        .unwrap();
+    assert_eq!(
+        b.store.match_candidates(stripe, 7).unwrap().len(),
+        1,
+        "avstämd på 1930 men inte på 1686"
+    );
+    assert!(b.store.match_candidates(bank_again, 7).unwrap().is_empty());
+    b.store
+        .reconcile_bank_row(&b.human, stripe, &voucher)
+        .unwrap();
+
+    let err = b
+        .store
+        .reconcile_bank_row(&b.human, bank_again, &voucher)
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("på konto 1930"),
+        "{err}"
+    );
+    // Spärren i schemat gäller också ett annat verktyg.
+    let raw = b.raw();
+    let err = raw
+        .execute(
+            "INSERT INTO bankmatchningar (bankrad_id, verifikation_id, aktor, tid, handelse)
+             VALUES (?1, ?2, 'någon', '2026-03-31T00:00:00.000000Z', 1)",
+            rusqlite::params![bank_again, payout.voucher_id],
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("samma konto"), "{err}");
+    assert!(b.store.verify().unwrap().is_ok());
+}
+
+#[test]
+fn version_7_keeps_the_reconciliations_and_their_guards() {
+    let mut b = book();
+    statement(&mut b);
+    let rows = b.store.bank_rows(true).unwrap();
+    let posted = b.post_purchase(d(2026, 3, 9), "Papper", 12_500);
+    b.store
+        .reconcile_bank_row(&b.human, rows[0].id, &MatchTarget::Voucher(posted.voucher_id))
+        .unwrap();
+    b.store
+        .reconcile_bank_row(&b.human, rows[1].id, &MatchTarget::Explanation("Avgift".into()))
+        .unwrap();
+    let Book { store, dir, path, .. } = b;
+    drop(store);
+    // Bygg om tabellen en gång till, som när en version 6-bokföring öppnas.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("PRAGMA user_version = 6;")
+        .unwrap();
+    let store = bok_store::Store::open(&path, "test").unwrap();
+    let first = store.bank_row(rows[0].id).unwrap().reconciliation.unwrap();
+    assert_eq!(first.voucher_id, Some(posted.voucher_id));
+    assert!(store.bank_row(rows[1].id).unwrap().reconciliation.is_some());
+    assert!(store.bank_row(rows[2].id).unwrap().reconciliation.is_none());
+    assert_eq!(store.missing_guards().unwrap(), Vec::<String>::new());
+    assert!(store.verify().unwrap().is_ok());
+    drop(dir);
 }

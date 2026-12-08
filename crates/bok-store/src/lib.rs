@@ -51,7 +51,7 @@ pub use verify::{Check, VerifyReport};
 pub use write::Actor;
 
 /// Schemaversionen som programmet skriver och förstår.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// Migreringarna i ordning. En publicerad migrering ändras aldrig; nya
 /// tabeller och kolumner kommer i nästa version.
@@ -67,6 +67,8 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (5, include_str!("schema_v5.sql")),
     // En verifikation rättas en gång; en felaktig rättelse rättas i sin tur.
     (6, include_str!("schema_v6.sql")),
+    // En verifikation stäms av en gång per bokföringskonto, inte en gång totalt.
+    (7, include_str!("schema_v7.sql")),
 ];
 
 /// Klocka som ger tiden i UTC. Kan bytas ut i tester.

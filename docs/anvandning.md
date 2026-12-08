@@ -121,8 +121,9 @@ bok bank importera utdrag.xml             # camt.053; CSV med --csv-account <kon
 bok bank importera transactions-….csv --csv-account <kontonummer>   # Lunar Business, se nedan
 # Stripe: saldot hos Stripe är ett eget "bankkonto" (1686) med saldohistoriken som kontoutdrag.
 # Raden får nettot som belopp, brutto och avgift står i texten. Utbetalningen bokas 1930/1686 en
-# gång; stäm av Stripe-raden mot den och insättningen på 1930 med en förklaring (en verifikation
-# kan bara stämmas av mot en bankrad). Regeln stripe säger hur agenten konterar.
+# gång och stäms av mot båda raderna: Stripe-raden på 1686 och insättningen på 1930. En
+# verifikation stäms av mot högst en rad per bokföringskonto. Regeln stripe säger hur agenten
+# konterar.
 bok bank importera balance_history.csv --csv-account Stripe --account 1686
 bok bank rader                            # rader som inte är avstämda (--all för alla)
 bok bank forslag                          # verifikationer med samma belopp, och agentens förslag
