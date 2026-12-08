@@ -74,6 +74,8 @@ pub enum StoreError {
         "perioden {period} har {count} bankrader som inte är avstämda; matcha eller förklara dem först"
     )]
     UnreconciledBankRows { period: String, count: i64 },
+    #[error("perioden {period} kan inte stängas: {reasons}")]
+    BankStatement { period: String, reasons: String },
     #[error(
         "klockan visar {now}, men den senaste händelsen i historiken är från {last}; ställ klockan rätt innan något skrivs"
     )]

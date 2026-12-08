@@ -193,6 +193,18 @@ impl Store {
                 }
             }
         }
+        // Bankens saldo vid varje stängd periods slut mot bokföringen.
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT slut FROM perioder WHERE status IN ('stangd', 'last') ORDER BY slut",
+        )?;
+        let ends: Vec<String> = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for end in ends {
+            for d in self.bank_balance_differences(parse_date(&end)?)? {
+                c.warnings.push(format!("perioden som slutar {end}: {d}"));
+            }
+        }
         Ok(c)
     }
 

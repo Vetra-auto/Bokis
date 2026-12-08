@@ -32,6 +32,17 @@ impl Store {
         to: PeriodStatus,
         signer: Option<&dyn Signer>,
     ) -> Result<Transition> {
+        // Kontoutdraget ska vara inläst efter periodens slut och bankens saldo
+        // stämma med bokföringen innan perioden stängs. En stängd period som
+        // låses har redan klarat det.
+        let current = period_by_id(self.conn(), period_id)?;
+        let closing = to == PeriodStatus::Closed
+            || (to == PeriodStatus::Locked && current.status != PeriodStatus::Closed);
+        let statement = if closing {
+            self.statement_problems(current.end)?
+        } else {
+            Vec::new()
+        };
         self.write(actor, |ctx| {
             let period = period_by_id(ctx.tx, period_id)?;
             let from = period.status;
@@ -49,6 +60,12 @@ impl Store {
                 if count > 0 {
                     return Err(StoreError::UnreconciledBankRows { period: period.label(), count });
                 }
+            }
+            if !statement.is_empty() {
+                return Err(StoreError::BankStatement {
+                    period: period.label(),
+                    reasons: statement.join("; "),
+                });
             }
             let mut signature = None;
             if to.requires_signature() {

@@ -94,12 +94,13 @@ pub enum BankCmd {
         file: PathBuf,
         /// För CSV: bankkontot. Lunar Business och Stripes saldohistorik (balance_history.csv,
         /// till exempel med --account 1686) känns igen på rubrikraden; annars är formatet
-        /// datum;text;belopp;saldo med rubrikrad.
+        /// datum;text;belopp;saldo med rubrikrad. Skatteverkets kontoutdrag för skattekontot
+        /// känns igen utan --csv-account och läses mot 1630.
         #[arg(long)]
         csv_account: Option<String>,
-        /// Bokföringskontot som banken motsvarar.
-        #[arg(long, default_value = "1930")]
-        account: AccountNumber,
+        /// Bokföringskontot som banken motsvarar [standard: 1930, för skattekontot 1630].
+        #[arg(long)]
+        account: Option<AccountNumber>,
         /// För en fil med utdrag för flera bankkonton: BANKKONTO=KONTO för vart och ett.
         #[arg(long = "account-for", value_name = "BANKKONTO=KONTO")]
         account_for: Vec<String>,
@@ -455,10 +456,18 @@ fn bank_import(
     ctx: &Ctx,
     file: &Path,
     csv_account: Option<String>,
-    account: AccountNumber,
+    account: Option<AccountNumber>,
     account_for: &[String],
 ) -> Result<()> {
     let data = std::fs::read(file).with_context(|| format!("kan inte läsa {}", file.display()))?;
+    let tax_account = !bok_intake::looks_like_camt053(&data)
+        && bok_bank::CsvFormat::detect(&data, "").layout == bok_bank::CsvLayout::TaxAccount;
+    let account = match account {
+        Some(a) => a,
+        None if tax_account => "1630".parse()?,
+        None => "1930".parse()?,
+    };
+    let csv_account = csv_account.or_else(|| tax_account.then(|| "Skattekonto".to_string()));
     let (statements, file_type) = if bok_intake::looks_like_camt053(&data) {
         (bok_bank::parse_camt053(&data)?, "application/xml")
     } else if let Some(bank_account) = csv_account {

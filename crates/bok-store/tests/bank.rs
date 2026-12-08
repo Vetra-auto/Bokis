@@ -31,6 +31,98 @@ fn row(n: u8, day: u32, ore: i64, text: &str) -> NewBankRow {
     }
 }
 
+fn bank_file(b: &mut Book, hash: &str, name: &str) -> i64 {
+    b.store
+        .register_attachment(
+            &b.human,
+            &NewAttachment {
+                sha256: hash.repeat(32),
+                size: 1000,
+                channel: Channel::Bank,
+                sender: None,
+                original_name: Some(name.into()),
+                file_type: Some("text/csv".into()),
+            },
+        )
+        .unwrap()
+}
+
+/// Samma tre rader inlästa en gång till ur ett nytt utdrag.
+fn statement_again(b: &mut Book) -> BankImport {
+    let attachment = bank_file(b, "cd", "utdrag-april.csv");
+    b.store
+        .import_bank_rows(
+            &b.human,
+            attachment,
+            acc(1930),
+            &[
+                row(1, 10, -12_500, "Kortköp Papper AB"),
+                row(2, 15, -4_000, "Bankavgift"),
+                row(3, 20, 100_000, "Insättning från ägaren"),
+            ],
+        )
+        .unwrap()
+}
+
+fn with_balance(mut r: NewBankRow, ore: i64) -> NewBankRow {
+    r.balance = Some(kr(ore));
+    r
+}
+
+#[test]
+fn the_bank_balance_must_match_the_books_when_a_period_closes() {
+    let mut b = book();
+    let attachment = bank_file(&mut b, "ef", "utdrag.csv");
+    let fee = with_balance(row(5, 15, -4_000, "Bankavgift"), -4_000);
+    b.store
+        .import_bank_rows(&b.human, attachment, acc(1930), &[fee.clone()])
+        .unwrap();
+    b.post(&b.purchase(d(2026, 3, 15), "Bankavgift", 6570, 4_000));
+    b.set_today(d(2026, 4, 2));
+    b.store
+        .import_bank_rows(&b.human, attachment, acc(1930), &[fee])
+        .unwrap();
+    // Bokföringen och banken stämmer: -40 kr på båda.
+    assert!(
+        b.store
+            .statement_problems(d(2026, 3, 31))
+            .unwrap()
+            .is_empty()
+    );
+
+    // En insättning som inte är bokförd ger en skillnad.
+    b.store
+        .import_bank_rows(
+            &b.human,
+            attachment,
+            acc(1930),
+            &[with_balance(row(6, 28, 50_000, "Insättning"), 46_000)],
+        )
+        .unwrap();
+    let problems = b.store.statement_problems(d(2026, 3, 31)).unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("460,00") && problems[0].contains("-40,00"),
+        "{problems:?}"
+    );
+    // En avstämning mot bankens saldo med en förklaring godtar skillnaden.
+    b.store
+        .record_reconciliation(
+            &b.human,
+            acc(1930),
+            d(2026, 3, 31),
+            kr(46_000),
+            Some("Insättningen bokförs i april"),
+        )
+        .unwrap();
+    assert!(
+        b.store
+            .statement_problems(d(2026, 3, 31))
+            .unwrap()
+            .is_empty()
+    );
+}
+
 /// Ett mottaget kontoutdrag med tre rader i mars.
 fn statement(b: &mut Book) -> i64 {
     let attachment = b
@@ -341,6 +433,18 @@ fn a_period_with_unreconciled_bank_rows_cannot_be_closed() {
             &MatchTarget::Explanation("Ägarens insättning, bokförs i april".into()),
         )
         .unwrap();
+    // Kontoutdraget lästes in mitt i mars och täcker inte hela perioden.
+    let err = b
+        .store
+        .transition_period(&b.human, mar, PeriodStatus::Closed, Some(&b.signer))
+        .unwrap_err();
+    assert!(
+        matches!(&err, StoreError::BankStatement { reasons, .. } if reasons.contains("senast inläst 2026-03-16")),
+        "{err}"
+    );
+    // Ett utdrag inläst efter periodens slut, också utan nya rader, räcker.
+    b.set_today(d(2026, 4, 2));
+    assert_eq!(statement_again(&mut b).new, 0);
     b.store
         .transition_period(&b.human, mar, PeriodStatus::Closed, Some(&b.signer))
         .unwrap();

@@ -38,9 +38,11 @@ fi
 mkdir -p "$WORK/bok" "$WORK/inkorg"
 ssh-keygen -q -t ed25519 -N '' -C bokis-e2e -f "$WORK/nyckel"
 export BOKIS_DB="$WORK/bok/bokis.db" BOKIS_KEY="$WORK/nyckel" BOKIS_USER=granskare
-YEAR=$(date +%Y)
-MONTH=$(date +%Y-%m)
-TODAY=$(date +%F)
+# Affärshändelserna sker i förra månaden, så att perioden är slut och kan
+# stängas: en period stängs först när kontoutdraget lästs in efter dess slut.
+DAY=$(date -d "$(date +%Y-%m-01) -1 day" +%F)
+YEAR=${DAY:0:4}
+MONTH=${DAY:0:7}
 
 # Agenten: anrop till bok-mcp över stdio. Argument: en JSON-lista med [verktyg, argument].
 agent() {
@@ -84,7 +86,7 @@ printf 'Exempel Hosting AB\norg.nr 556000-0001\nFaktura 2026-311\nMolntjänst 40
 echo "== 2. Agenten läser fakturan och föreslår genom bok-mcp"
 agent "[[\"lista_underlag\", {}],
         [\"hamta_underlag\", {\"id\": \"1\"}],
-        [\"foresla_verifikation\", {\"affarshandelse_datum\": \"$TODAY\",
+        [\"foresla_verifikation\", {\"affarshandelse_datum\": \"$DAY\",
           \"beskrivning\": \"Molntjänst, faktura 2026-311 från Exempel Hosting AB\",
           \"motpart\": {\"namn\": \"Exempel Hosting AB\", \"orgnr\": \"556000-0001\"},
           \"rader\": [{\"konto\": 5420, \"debet_ore\": 40000}, {\"konto\": 2641, \"debet_ore\": 10000},
@@ -121,16 +123,16 @@ cat > "$WORK/utdrag.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt><Id>1</Id>
  <Acct><Id><IBAN>SE4550000000058398257466</IBAN></Id><Ccy>SEK</Ccy></Acct>
- <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="SEK">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>$TODAY</Dt></Dt></Bal>
- <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="SEK">500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>$TODAY</Dt></Dt></Bal>
+ <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="SEK">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>$DAY</Dt></Dt></Bal>
+ <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="SEK">500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>$DAY</Dt></Dt></Bal>
  <Ntry><Amt Ccy="SEK">500.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
-  <BookgDt><Dt>$TODAY</Dt></BookgDt><ValDt><Dt>$TODAY</Dt></ValDt><AcctSvcrRef>E2E-1</AcctSvcrRef>
+  <BookgDt><Dt>$DAY</Dt></BookgDt><ValDt><Dt>$DAY</Dt></ValDt><AcctSvcrRef>E2E-1</AcctSvcrRef>
   <NtryDtls><TxDtls><RmtInf><Ustrd>Exempel Hosting 2026311</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
 </Stmt></BkToCstmrStmt></Document>
 EOF
 "$BOK" bank importera "$WORK/utdrag.xml" | tail -3
 agent "[[\"lista_omatchade_bankrader\", {}],
-        [\"foresla_verifikation\", {\"affarshandelse_datum\": \"$TODAY\",
+        [\"foresla_verifikation\", {\"affarshandelse_datum\": \"$DAY\",
           \"beskrivning\": \"Betalning av faktura 2026-311 till Exempel Hosting AB\",
           \"motpart\": {\"namn\": \"Exempel Hosting AB\"},
           \"rader\": [{\"konto\": 2440, \"debet_ore\": 50000}, {\"konto\": 1930, \"kredit_ore\": 50000}],

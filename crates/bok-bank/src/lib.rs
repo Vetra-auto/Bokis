@@ -15,6 +15,7 @@
 
 mod camt;
 mod csv;
+pub mod skattekonto;
 pub mod stripe;
 
 use chrono::NaiveDate;

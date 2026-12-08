@@ -1295,3 +1295,33 @@ fn insyn_export_is_readable_without_bokis() {
     env.ok(&["insyn", "export", one.to_str().unwrap(), "--year", &year]);
     assert!(one.join(format!("ar-{year}/grundbok.html")).is_file());
 }
+
+#[test]
+fn the_tax_account_statement_is_read_against_1630() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let chart = env.path("konton.txt");
+    std::fs::write(&chart, "1630;Skattekonto\n1930;Företagskonto\n").unwrap();
+    env.ok(&["konto", "importera", chart.to_str().unwrap()]);
+    let file = env.path("Kontoutdrag 559999-9991 2026-05-01--2026-08-01.csv");
+    std::fs::write(
+        &file,
+        "\u{feff}\"Testbolaget AB\";\"559999-9991\";\"\"\r\n\"\";\"\";\"\"\r\n\
+         \"\";\"Ingående saldo 2026-05-01\";\"0\"\r\n\
+         \"2026-06-06\";\"Kostnadsränta\";\"-10\"\r\n\
+         \"2026-07-11\";\"Inbetalning bokförd 260710\";\"24 000\"\r\n\
+         \"\";\"Utgående saldo 2026-08-01\";\"23 990\"\r\n",
+    )
+    .unwrap();
+    let out = env.ok(&["bank", "importera", file.to_str().unwrap()]);
+    assert!(out.contains("läses som Skatteverkets kontoutdrag"), "{out}");
+    assert!(
+        out.contains("2 nya bankrader inlästa mot konto 1630"),
+        "{out}"
+    );
+    let rows = env.ok(&["bank", "rader"]);
+    assert!(rows.contains("Inbetalning bokförd 260710"), "{rows}");
+}

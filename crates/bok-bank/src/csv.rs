@@ -30,10 +30,20 @@ pub enum CsvLayout {
     Columns,
     /// Stripes saldohistorik: kolumnerna hittas på namn (se [`crate::stripe`]).
     Stripe,
+    /// Skatteverkets kontoutdrag för skattekontot (se [`crate::skattekonto`]).
+    TaxAccount,
 }
 
-/// Rubrikraden i Lunar Business export av kontoutdrag som CSV.
-const LUNAR_HEADER: &str = "Datum,Tid,Titel,Belopp,Balans,Transaktions-ID";
+/// Lunar Business kolumner, på svenska och engelska: appen skriver rubrikerna
+/// på det språk den visas på. Datum, titel, belopp, saldo och id krävs.
+const LUNAR_DATE: [&str; 2] = ["datum", "date"];
+const LUNAR_TITLE: [&str; 2] = ["titel", "title"];
+const LUNAR_AMOUNT: [&str; 2] = ["belopp", "amount"];
+const LUNAR_BALANCE: [&str; 2] = ["balans", "balance"];
+const LUNAR_ID: [&str; 3] = ["transaktions-id", "transaction id", "transaction-id"];
+/// Beloppet i utländsk valuta, till exempel "-456,30 EUR", som finns i
+/// senare exporter. Det läggs till radens text.
+const LUNAR_FOREIGN: [&str; 2] = ["utländska belopp", "foreign amount"];
 
 /// Beskriver hur en banks CSV-export är uppställd.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +68,8 @@ pub struct CsvFormat {
     /// Bankens eget, unika id för raden. Då känns samma rad igen i en ny
     /// export som överlappar en tidigare, också om texten har ändrats.
     pub col_transaction_id: Option<usize>,
+    /// Ett belopp i utländsk valuta som läggs till texten inom parentes.
+    pub col_foreign: Option<usize>,
     pub order: RowOrder,
     /// Fasta kolumner eller Stripes kolumner på namn.
     pub layout: CsvLayout,
@@ -84,6 +96,7 @@ impl CsvFormat {
             col_balance: Some(3),
             col_reference: None,
             col_transaction_id: None,
+            col_foreign: None,
             order: RowOrder::Unknown,
             layout: CsvLayout::Columns,
         }
@@ -111,6 +124,7 @@ impl CsvFormat {
             col_balance: Some(4),
             col_reference: None,
             col_transaction_id: Some(5),
+            col_foreign: None,
             order: RowOrder::NewestFirst,
             layout: CsvLayout::Columns,
         }
@@ -129,13 +143,54 @@ impl CsvFormat {
         }
     }
 
+    /// Skatteverkets kontoutdrag för skattekontot, ur e-tjänsten Skattekonto.
+    /// Raderna stäms av mot skattekontot i bokföringen, normalt 1630.
+    pub fn tax_account(account: impl Into<String>) -> Self {
+        Self {
+            name: "Skatteverkets kontoutdrag för skattekontot",
+            layout: CsvLayout::TaxAccount,
+            order: RowOrder::OldestFirst,
+            ..Self::simple(account)
+        }
+    }
+
+    /// Lunar Business efter rubrikraden, på svenska eller engelska, med
+    /// kolumnen för utländska belopp om den finns. Avgränsaren är komma, men
+    /// en kopia sparad med semikolon eller tabb känns också igen. `None` om
+    /// rubrikerna inte är Lunars.
+    pub fn lunar_from_header(header: &str, account: impl Into<String>) -> Option<Self> {
+        let delimiter = [',', ';', '\t']
+            .into_iter()
+            .max_by_key(|d| header.split(*d).count())
+            .unwrap_or(',');
+        let names: Vec<String> = split_line(header, delimiter)
+            .iter()
+            .map(|n| n.trim().to_lowercase())
+            .collect();
+        let find = |alts: &[&str]| names.iter().position(|n| alts.contains(&n.as_str()));
+        Some(Self {
+            delimiter,
+            col_booking_date: find(&LUNAR_DATE)?,
+            col_text: find(&LUNAR_TITLE)?,
+            col_amount: find(&LUNAR_AMOUNT)?,
+            col_balance: Some(find(&LUNAR_BALANCE)?),
+            col_transaction_id: Some(find(&LUNAR_ID)?),
+            col_foreign: find(&LUNAR_FOREIGN),
+            ..Self::lunar(account)
+        })
+    }
+
     /// Väljer format efter filens rubrikrad. Lunar Business och Stripes
-    /// saldohistorik känns igen; allt annat läses som det enkla formatet.
+    /// saldohistorik och Skatteverkets kontoutdrag för skattekontot känns igen;
+    /// allt annat läses som det enkla formatet.
     pub fn detect(data: &[u8], account: impl Into<String>) -> Self {
         let text = decode(data, TextEncoding::Utf8);
         let header = text.lines().next().unwrap_or("").trim();
-        if header == LUNAR_HEADER {
-            Self::lunar(account)
+        let account = account.into();
+        if let Some(lunar) = Self::lunar_from_header(header, account.clone()) {
+            lunar
+        } else if crate::skattekonto::is_tax_account_statement(&text) {
+            Self::tax_account(account)
         } else if crate::stripe::is_header(header) {
             Self::stripe(account)
         } else {
@@ -204,8 +259,10 @@ fn field(fields: &[String], col: usize, line: usize) -> Result<&str, BankError> 
 /// banken skriver senaste raden först och annars i filens ordning.
 pub fn parse_csv(data: &[u8], format: &CsvFormat) -> Result<Vec<BankRow>, BankError> {
     let text = decode(data, format.encoding);
-    if format.layout == CsvLayout::Stripe {
-        return crate::stripe::parse(&text, &format.account);
+    match format.layout {
+        CsvLayout::Stripe => return crate::stripe::parse(&text, &format.account),
+        CsvLayout::TaxAccount => return crate::skattekonto::parse(&text, &format.account),
+        CsvLayout::Columns => {}
     }
     let mut rows = Vec::new();
     let mut bank_refs = Vec::new();
@@ -265,7 +322,16 @@ pub fn parse_csv(data: &[u8], format: &CsvFormat) -> Result<Vec<BankRow>, BankEr
             value_date,
             amount_ore,
             currency: format.currency.clone(),
-            text: field(&fields, format.col_text, line)?.to_string(),
+            text: match format.col_foreign {
+                Some(c) if fields.get(c).is_some_and(|f| !f.trim().is_empty()) => {
+                    format!(
+                        "{} ({})",
+                        field(&fields, format.col_text, line)?,
+                        field(&fields, c, line)?
+                    )
+                }
+                _ => field(&fields, format.col_text, line)?.to_string(),
+            },
             reference,
             counterparty: None,
             balance_ore,
@@ -362,6 +428,7 @@ mod tests {
             col_balance: None,
             col_reference: Some(4),
             col_transaction_id: None,
+            col_foreign: None,
             order: RowOrder::Unknown,
             layout: CsvLayout::Columns,
         };
@@ -382,6 +449,56 @@ mod tests {
         2026-05-20,13:45,Kontorsmaterial AB,\"-249,00\",\"12 751,00\",11111111-2222-4333-8444-555555555555-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\n\
         2026-05-02,09:10,\"Kund AB, faktura 12\",\"12 500,00\",\"13 000,00\",11111111-2222-4333-8444-555555555555-ffffffff-0000-4111-8222-333333333333\n\
         2026-04-27,16:02,Bankavgift,\"-0,50\",\"500,00\",11111111-2222-4333-8444-555555555555-44444444-5555-4666-8777-888888888888\n";
+
+    #[test]
+    fn lunar_in_english_and_with_foreign_amounts_is_recognised() {
+        let english = "\u{feff}Date,Time,Title,Amount,Balance,Transaction ID\n\
+            2026-06-30,12:11,Incoming payment,\"12 345,00\",\"98 764,94\",7f0a4c9e-1111\n\
+            2026-06-12,05:47,Fee,\"-1,49\",\"86 419,94\",7f0a4c9e-2222\n";
+        let format = CsvFormat::detect(english.as_bytes(), "1930");
+        assert_eq!(format.name, "Lunar Business");
+        let rows = parse_csv(english.as_bytes(), &format).unwrap();
+        assert_eq!(rows[0].text, "Fee");
+        assert_eq!(rows[1].amount_ore, 1_234_500);
+        assert_eq!(rows[1].balance_ore, Some(9_876_494));
+
+        let foreign = "\u{feff}Datum,Tid,Titel,Belopp,Balans,Transaktions-ID,Utländska belopp\n\
+            2026-08-15,21:30,Bankgironummer avgift,\"-39,00\",\"13 034,28\",3464e5f2-aaaa,\n\
+            2026-08-13,20:12,STRIPE Shopi,\"-5 058,13\",\"13 073,28\",3464e5f2-bbbb,\"-456,30 EUR\"\n";
+        let format = CsvFormat::detect(foreign.as_bytes(), "1930");
+        assert_eq!(format.name, "Lunar Business");
+        let rows = parse_csv(foreign.as_bytes(), &format).unwrap();
+        assert_eq!(rows[0].text, "STRIPE Shopi (-456,30 EUR)");
+        assert_eq!(rows[0].amount_ore, -505_813);
+        assert_eq!(rows[1].text, "Bankgironummer avgift");
+        // Samma rad med och utan kolumnen får samma id: det kommer ur bankens id.
+        let plain = foreign
+            .replace(",Utländska belopp", "")
+            .replace(",\"-456,30 EUR\"", "")
+            .replace("3464e5f2-aaaa,\n", "3464e5f2-aaaa\n");
+        let without = parse_csv(
+            plain.as_bytes(),
+            &CsvFormat::detect(plain.as_bytes(), "1930"),
+        )
+        .unwrap();
+        assert_eq!(without[0].entry_id, rows[0].entry_id);
+
+        let semicolon = english
+            .replace(',', ";")
+            .replace("\"12 345;00\"", "\"12 345,00\"");
+        assert_eq!(
+            CsvFormat::lunar_from_header(
+                semicolon
+                    .trim_start_matches('\u{feff}')
+                    .lines()
+                    .next()
+                    .unwrap(),
+                "1930"
+            )
+            .map(|f| f.delimiter),
+            Some(';')
+        );
+    }
 
     #[test]
     fn lunar_business_is_recognised_and_read_oldest_first() {

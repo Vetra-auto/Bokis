@@ -224,7 +224,9 @@ impl Store {
                 new_rows.push(row);
             }
         }
-        if new_rows.is_empty() {
+        // Också en inläsning utan nya rader loggas: den visar att kontoutdraget
+        // har lästs in efter en periods slut (se `statement_problems`).
+        if rows.is_empty() {
             return Ok(BankImport { new: 0, existing });
         }
         let first = new_rows.iter().map(|r| r.booking_date).min();
@@ -609,6 +611,88 @@ impl Store {
 }
 
 /// Antal bankrader med bokföringsdag i perioden som inte är avstämda.
+impl Store {
+    /// Vad som hindrar att en period som slutar `end` stängs, för bankkonton
+    /// med inlästa rader: kontoutdraget är inte inläst efter periodens slut,
+    /// eller bankens saldo efter den sista raden till och med `end` skiljer
+    /// sig från bokföringens saldo på kontot samma dag.
+    pub fn statement_problems(&self, end: NaiveDate) -> Result<Vec<String>> {
+        let mut out = self.bank_balance_differences(end)?;
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT b.konto,
+                    (SELECT MAX(h.tid) FROM handelser h
+                     WHERE h.handling = 'bankrader.inlasta' AND json_extract(h.nya, '$.konto') = b.konto)
+             FROM bankrader b GROUP BY b.konto ORDER BY b.konto",
+        )?;
+        let imports: Vec<(i64, Option<String>)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (account, last) in imports {
+            let last = last
+                .as_deref()
+                .and_then(|t| crate::parse_timestamp(t).ok())
+                .map(crate::local_date);
+            if last.is_none_or(|d| d <= end) {
+                out.insert(
+                    0,
+                    format!(
+                        "kontoutdraget för {account} är senast inläst {}, inte efter periodens slut {end}; \
+                         läs in ett utdrag som täcker perioden med `bok bank importera`",
+                        last.map_or_else(|| "aldrig".to_string(), |d| d.to_string())
+                    ),
+                );
+            }
+        }
+        Ok(out)
+    }
+
+    /// Bankkonton där bankens saldo efter den sista raden till och med `end`
+    /// skiljer sig från bokföringens saldo på kontot den dagen. Bara rader med
+    /// saldo från banken räknas. En skillnad som någon har stämt av med
+    /// `bok avstam` (kontot, dagen och bankens saldo, med en förklaring) är
+    /// godtagen.
+    pub fn bank_balance_differences(&self, end: NaiveDate) -> Result<Vec<String>> {
+        let accepted = self.reconciliations()?;
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT b.konto, b.bokforingsdag, b.saldo FROM bankrader b
+             WHERE b.id = (SELECT c.id FROM bankrader c
+                           WHERE c.konto = b.konto AND c.bokforingsdag <= ?1
+                           ORDER BY c.bokforingsdag DESC, c.id DESC LIMIT 1)
+               AND b.saldo IS NOT NULL
+             ORDER BY b.konto",
+        )?;
+        let rows: Vec<(i64, String, i64)> = stmt
+            .query_map(params![end.to_string()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut out = Vec::new();
+        for (account, date, saldo) in rows {
+            if self.fiscal_year_for_date(end)?.is_none() {
+                continue;
+            }
+            let number = AccountNumber::new(account)?;
+            let booked = self.account_balance(number, end)?;
+            let acknowledged = accepted
+                .iter()
+                .any(|(_, _, r)| r.account == number && r.date == end && r.external.ore() == saldo);
+            if booked.ore() != saldo && !acknowledged {
+                out.push(format!(
+                    "banken visar saldot {} på {account} efter raden {date}, men bokföringen {} per {end}; \
+                     rätta bokföringen eller förklara skillnaden med `bok avstam {account} --date {end} \
+                     --balance {} --note …`",
+                    Money::from_ore(saldo),
+                    booked,
+                    Money::from_ore(saldo)
+                ));
+            }
+        }
+        Ok(out)
+    }
+}
+
 pub(crate) fn unreconciled_in(conn: &Connection, start: NaiveDate, end: NaiveDate) -> Result<i64> {
     Ok(conn.query_row(
         "SELECT COUNT(*) FROM bankrader b
