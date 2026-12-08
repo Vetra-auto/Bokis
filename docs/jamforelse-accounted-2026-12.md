@@ -10,6 +10,11 @@ koden. Allt annat stämde med Accounted eller är medvetna skillnader.
 
 ## Fel
 
+Fel 1–5 är rättade 2026-12-08 på grenen `accounted-fel` (28dc910, 09d266a, 8a4a8c5, 834055b).
+Under arbetet med 5 hittades ett elfte fel: Bokis egen kontroll av iXBRL-filen räknade samma element
+i två tupler som två olika värden, så en årsredovisning med fler än en företrädare klarade inte
+kontrollen. Det är också rättat.
+
 | # | Område | Fel | Var | Spelar roll för Vetra |
 |---|---|---|---|---|
 | 1 | Verifikationer | Samma verifikation kan rättas två gånger. Den andra rättelsen vänder originalet en gång till. | `ops/proposals.rs` `propose_correction`, `ops/posting.rs` | Alltid |
