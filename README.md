@@ -125,9 +125,13 @@ Vill du hellre signera med en nyckelfil än med en YubiKey väljer du det med
   inventarier och inkomstdeklarationen (INK2 som SRU-filer)
 - [Bokis på distans](docs/distans.md): agenten i mobilen, kvittofoton och Bokis på en Raspberry Pi
 - [Insyn för revisor och Skatteverket](docs/insyn.md)
-- [Lagkontrollen](docs/lagkontroll.md) och [agentmätningen](docs/agentmatning-2026-11-14.md)
+- [Lagkontrollen](docs/lagkontroll.md), [agentmätningen](docs/agentmatning-2026-11-14.md) och [jämförelsen med Accounted](docs/jamforelse-accounted-2026-12.md)
 - [Utveckling](docs/utveckling.md): crates, schema och granskningar
 
 ## Licens
 
 MIT, se [LICENSE](LICENSE).
+
+Bokis jämförs mot [Accounted](https://github.com/erp-mafia/accounted), som är AGPL-3.0. Därför
+kopieras ingen kod därifrån. Deras regler och testfall används som facit, och Bokis kod skrivs
+för sig.
