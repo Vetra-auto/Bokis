@@ -26,12 +26,17 @@ use bok_archive::Archive;
 use bok_store::bok_core::VoucherRef;
 use bok_store::{AttachmentRow, Company, EventRow, FiscalYear, Store, VerifyReport};
 
+mod account_page;
 mod annual_report_page;
 mod assets_page;
+mod closing_page;
 mod declaration_page;
+mod history_pages;
 pub mod html;
 pub mod links;
+mod lists_page;
 mod markdown;
+mod monthly_page;
 mod pages;
 pub mod server;
 pub mod sysdoc;
@@ -450,7 +455,14 @@ impl<'a> Insyn<'a> {
                 download: false,
             },
             ["underlag.html"] => File::html(pages::attachments(self)?),
-            ["historik.html"] => File::html(pages::history(self)?),
+            ["historik.html"] => File::html(history_pages::index(self)?),
+            [name] if name.starts_with("historik-") && name.ends_with(".html") => {
+                let rest = &name["historik-".len()..name.len() - ".html".len()];
+                match history_pages::year_page(self, rest)? {
+                    Some(page) => File::html(page),
+                    None => return Ok(None),
+                }
+            }
             ["systemdokumentation.html"] => File::html(pages::system_doc(self)?),
             ["export.html"] => File::html(pages::export_page(self)?),
             ["underlag", name] => match self.attachment_file(name)? {
@@ -468,15 +480,35 @@ impl<'a> Insyn<'a> {
                         body: pages::journal_csv(self, year)?.into_bytes(),
                         download: true,
                     },
+                    "verifikationer.html" => File::html(lists_page::lists(self, year)?),
                     "huvudbok.html" => File::html(pages::ledger(self, year)?),
                     "saldobalans.html" => File::html(pages::trial_balance(self, year)?),
+                    "rapporter.html" => File::html(monthly_page::monthly(self, year)?),
                     "arsbokslut.html" => File::html(pages::annual_accounts(self, year)?),
+                    "bilagor.html" => File::html(closing_page::closing_attachments(self, year)?),
                     "moms.html" => File::html(pages::vat(self, year)?),
                     "bank.html" => File::html(pages::bank(self, year)?),
                     "inventarier.html" => File::html(assets_page::assets(self, year)?),
                     "deklaration.html" => File::html(declaration_page::declaration(self, year)?),
                     "arsredovisning.html" => {
                         File::html(annual_report_page::annual_report(self, year)?)
+                    }
+                    other if other.starts_with("konto-") => {
+                        let Some(number) = other
+                            .strip_prefix("konto-")
+                            .and_then(|r| r.strip_suffix(".html"))
+                            .and_then(|r| r.parse::<u16>().ok())
+                        else {
+                            return Ok(None);
+                        };
+                        // Bara den kanoniska formen, utan inledande nollor.
+                        if other != account_page::href(number) {
+                            return Ok(None);
+                        }
+                        match account_page::account(self, year, number)? {
+                            Some(page) => File::html(page),
+                            None => return Ok(None),
+                        }
                     }
                     other => {
                         let Some(reference) = other
@@ -564,9 +596,12 @@ impl<'a> Insyn<'a> {
             for page in [
                 "grundbok.html",
                 "grundbok.csv",
+                "verifikationer.html",
                 "huvudbok.html",
                 "saldobalans.html",
+                "rapporter.html",
                 "arsbokslut.html",
+                "bilagor.html",
                 "moms.html",
                 "bank.html",
                 "inventarier.html",
@@ -578,7 +613,11 @@ impl<'a> Insyn<'a> {
             for v in self.store.journal(y.id)? {
                 out.push(format!("{dir}/v-{}.html", v.reference));
             }
+            for a in account_page::accounts_with_pages(self, y)? {
+                out.push(format!("{dir}/{}", account_page::href(a)));
+            }
         }
+        out.extend(history_pages::paths(self)?);
         for a in self.attachments()? {
             let (path, _, _) = self.attachment(&a.sha256)?;
             out.push(path);

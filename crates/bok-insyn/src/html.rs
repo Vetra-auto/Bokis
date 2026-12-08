@@ -75,9 +75,12 @@ pub fn time(stored: &str) -> String {
 pub(crate) enum Tab {
     Overview,
     Journal,
+    Lists,
     Ledger,
     TrialBalance,
+    Monthly,
     Annual,
+    Closing,
     Vat,
     Bank,
     Assets,
@@ -89,11 +92,14 @@ pub(crate) enum Tab {
     Export,
 }
 
-const YEAR_TABS: [(Tab, &str, &str); 9] = [
+const YEAR_TABS: [(Tab, &str, &str); 12] = [
     (Tab::Journal, "grundbok.html", "Grundbok"),
+    (Tab::Lists, "verifikationer.html", "Verifikationslistor"),
     (Tab::Ledger, "huvudbok.html", "Huvudbok"),
     (Tab::TrialBalance, "saldobalans.html", "Saldobalans"),
+    (Tab::Monthly, "rapporter.html", "Rapporter per månad"),
     (Tab::Annual, "arsbokslut.html", "Årsbokslut"),
+    (Tab::Closing, "bilagor.html", "Bokslutsbilagor"),
     (Tab::Vat, "moms.html", "Moms"),
     (Tab::Bank, "bank.html", "Bank"),
     (Tab::Assets, "inventarier.html", "Inventarier"),

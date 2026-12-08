@@ -14,20 +14,20 @@ use crate::html::{amount, amount_or_blank, esc, time, Frame, Tab};
 use crate::{extension, year_dir, Insyn, Mode, Result};
 
 /// Från en sida i årets katalog till sajtens rot.
-const UP: &str = "../";
+pub(crate) const UP: &str = "../";
 
 /// Största textunderlag som visas direkt på verifikationen.
 const MAX_INLINE_TEXT: usize = 64 * 1024;
 
-fn money(ore: i64) -> Money {
+pub(crate) fn money(ore: i64) -> Money {
     Money::from_ore(ore)
 }
 
-fn count(n: usize, one: &str, many: &str) -> String {
+pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-fn capital(s: &str) -> String {
+pub(crate) fn capital(s: &str) -> String {
     let mut c = s.chars();
     match c.next() {
         Some(first) => first.to_uppercase().collect::<String>() + c.as_str(),
@@ -46,11 +46,11 @@ fn size(bytes: usize) -> String {
     }
 }
 
-fn short_hash(h: &str) -> &str {
+pub(crate) fn short_hash(h: &str) -> &str {
     h.get(..16).unwrap_or(h)
 }
 
-fn pretty_json(s: &str) -> String {
+pub(crate) fn pretty_json(s: &str) -> String {
     serde_json::from_str::<serde_json::Value>(s)
         .ok()
         .and_then(|v| serde_json::to_string_pretty(&v).ok())
@@ -83,7 +83,7 @@ fn period_summary(periods: &[Period]) -> String {
 
 /// Årets resultat ur saldobalansen: klass 3–8 utan 8990–8999, där resultatet
 /// förs över till eget kapital. Positivt är vinst.
-fn result_of(tb: &[TrialBalanceRow]) -> Money {
+pub(crate) fn result_of(tb: &[TrialBalanceRow]) -> Money {
     money(
         -tb.iter()
             .filter(|r| (3000..=8989).contains(&r.account.value()))
@@ -92,7 +92,7 @@ fn result_of(tb: &[TrialBalanceRow]) -> Money {
     )
 }
 
-fn action_label(action: &str) -> &str {
+pub(crate) fn action_label(action: &str) -> &str {
     match action {
         "databas.skapad" => "Bokföringen skapad",
         "nyckel.registrerad" => "Nyckel registrerad",
@@ -167,7 +167,7 @@ fn source_label(source: &str) -> &str {
 }
 
 /// Vem som gjorde något, med rollen när den inte redan framgår av namnet.
-fn who(e: &EventRow) -> String {
+pub(crate) fn who(e: &EventRow) -> String {
     if e.role == e.actor {
         esc(&e.actor)
     } else {
@@ -181,7 +181,7 @@ fn who(e: &EventRow) -> String {
 
 impl Insyn<'_> {
     /// Verifikationsnumret som länk, om året är med i insynen.
-    fn voucher_link(
+    pub(crate) fn voucher_link(
         &self,
         up: &str,
         fiscal_year_id: i64,
@@ -195,7 +195,12 @@ impl Insyn<'_> {
         }
     }
 
-    fn correction_links(&self, up: &str, links: &[CorrectionLink], own_year: i64) -> String {
+    pub(crate) fn correction_links(
+        &self,
+        up: &str,
+        links: &[CorrectionLink],
+        own_year: i64,
+    ) -> String {
         links
             .iter()
             .map(|l| self.voucher_link(up, l.fiscal_year_id, l.reference, Some(own_year)))
@@ -204,7 +209,7 @@ impl Insyn<'_> {
     }
 
     /// Vad en händelse avser, med länk där det finns en sida.
-    fn object_html(
+    pub(crate) fn object_html(
         &self,
         up: &str,
         object: &str,
@@ -252,7 +257,7 @@ impl Insyn<'_> {
         })
     }
 
-    fn all_periods(&self) -> Result<HashMap<i64, Period>> {
+    pub(crate) fn all_periods(&self) -> Result<HashMap<i64, Period>> {
         let mut out = HashMap::new();
         for y in &self.all_years {
             for p in self.store.periods(y.id)? {
@@ -525,7 +530,7 @@ pub(crate) fn overview(i: &Insyn) -> Result<String> {
     Ok(i.page(&Frame::root("Översikt", Tab::Overview), &b))
 }
 
-fn line_text(names: &HashMap<u16, String>, account: u16, text: Option<&str>) -> String {
+pub(crate) fn line_text(names: &HashMap<u16, String>, account: u16, text: Option<&str>) -> String {
     let mut s = format!(
         "<a href=\"huvudbok.html#k{account}\">{account}</a> {}",
         esc(names.get(&account).map(String::as_str).unwrap_or(""))
@@ -1004,7 +1009,8 @@ pub(crate) fn voucher(i: &Insyn, y: &FiscalYear, v: &VoucherView) -> Result<Stri
         let e = &events[n];
         writeln!(
             b,
-            "<tr><td class=\"num\"><a href=\"{UP}historik.html#h{seq}\">{seq}</a></td><td class=\"dag\">{}</td><td>{}</td><td>{}{}<br><span class=\"tyst\">{}</span></td></tr>",
+            "<tr><td class=\"num\"><a href=\"{UP}{}\">{seq}</a></td><td class=\"dag\">{}</td><td>{}</td><td>{}{}<br><span class=\"tyst\">{}</span></td></tr>",
+            crate::history_pages::event_href(e),
             time(&e.time),
             who(e),
             esc(action_label(&e.action)),
@@ -1057,7 +1063,7 @@ pub(crate) fn ledger(i: &Insyn, y: &FiscalYear) -> Result<String> {
     for a in &accounts {
         writeln!(
             b,
-            "<section class=\"kontoblad\" id=\"k{0}\">\n<h2>{0} {1}</h2>",
+            "<section class=\"kontoblad\" id=\"k{0}\">\n<h2><a href=\"konto-{0}.html\">{0}</a> {1}</h2>",
             a.account,
             esc(&a.name)
         )?;
@@ -1116,7 +1122,7 @@ pub(crate) fn ledger(i: &Insyn, y: &FiscalYear) -> Result<String> {
     ))
 }
 
-const CLASSES: [(u8, &str); 8] = [
+pub(crate) const CLASSES: [(u8, &str); 8] = [
     (1, "Tillgångar"),
     (2, "Eget kapital och skulder"),
     (3, "Rörelsens intäkter"),
@@ -1133,7 +1139,8 @@ pub(crate) fn trial_balance(i: &Insyn, y: &FiscalYear) -> Result<String> {
     writeln!(b, "<h1>Saldobalans {}</h1>", esc(&y.label()))?;
     b.push_str(
         "<p class=\"ingress\">Varje konto med ingående balans, årets debet och kredit och utgående \
-         balans. Debet är positivt. Kontonumret leder till kontots poster i huvudboken.</p>\n",
+         balans. Debet är positivt. Kontonumret och saldot leder till kontots sida med rörelsen per \
+         månad.</p>\n",
     );
     if rows.is_empty() {
         b.push_str("<p class=\"notis\">Inga poster är bokförda för året.</p>\n");
@@ -1174,8 +1181,8 @@ pub(crate) fn trial_balance(i: &Insyn, y: &FiscalYear) -> Result<String> {
         sums[3] += r.closing.ore();
         writeln!(
             b,
-            "<tr><td class=\"konto\"><a href=\"huvudbok.html#k{a}\">{a}</a></td><td>{}</td><td class=\"num\">{}</td>\
-             <td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            "<tr><td class=\"konto\"><a href=\"konto-{a}.html\">{a}</a></td><td>{}</td><td class=\"num\">{}</td>\
+             <td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\"><a href=\"konto-{a}.html\">{}</a></td></tr>",
             esc(&r.name),
             amount(r.opening),
             amount_or_blank(r.debit),
@@ -1209,13 +1216,13 @@ pub(crate) fn trial_balance(i: &Insyn, y: &FiscalYear) -> Result<String> {
 }
 
 /// En rad i en uppställning efter BAS-kontogrupper.
-enum Post {
+pub(crate) enum Post {
     Heading(&'static str),
     Group(u16, u16, &'static str),
     Sum(&'static str, u16, u16),
 }
 
-const INCOME_STATEMENT: &[Post] = &[
+pub(crate) const INCOME_STATEMENT: &[Post] = &[
     Post::Heading("Rörelsens intäkter"),
     Post::Group(3000, 3799, "Nettoomsättning"),
     Post::Group(3800, 3899, "Aktiverat arbete för egen räkning"),
@@ -1243,7 +1250,7 @@ const INCOME_STATEMENT: &[Post] = &[
     Post::Sum("Årets resultat", 3000, 8989),
 ];
 
-const ASSETS: &[Post] = &[
+pub(crate) const ASSETS: &[Post] = &[
     Post::Heading("Anläggningstillgångar"),
     Post::Group(1000, 1099, "Immateriella anläggningstillgångar"),
     Post::Group(1100, 1299, "Materiella anläggningstillgångar"),
@@ -1256,7 +1263,7 @@ const ASSETS: &[Post] = &[
     Post::Sum("Summa tillgångar", 1000, 1999),
 ];
 
-const EQUITY_AND_LIABILITIES: &[Post] = &[
+pub(crate) const EQUITY_AND_LIABILITIES: &[Post] = &[
     Post::Group(2000, 2099, "Eget kapital"),
     Post::Group(2100, 2199, "Obeskattade reserver"),
     Post::Group(2200, 2299, "Avsättningar"),
@@ -1266,40 +1273,77 @@ const EQUITY_AND_LIABILITIES: &[Post] = &[
 ];
 
 /// Saldon per konto, debet positivt, i öre.
-type Balances = BTreeMap<u16, i64>;
+pub(crate) type Balances = BTreeMap<u16, i64>;
 
-fn closing(tb: &[TrialBalanceRow]) -> Balances {
+pub(crate) fn closing(tb: &[TrialBalanceRow]) -> Balances {
     tb.iter()
         .map(|r| (r.account.value(), r.closing.ore()))
         .collect()
 }
 
-fn opening(tb: &[TrialBalanceRow]) -> Balances {
+pub(crate) fn opening(tb: &[TrialBalanceRow]) -> Balances {
     tb.iter()
         .map(|r| (r.account.value(), r.opening.ore()))
         .collect()
 }
 
-fn range_sum(b: &Balances, lo: u16, hi: u16) -> i64 {
+pub(crate) fn range_sum(b: &Balances, lo: u16, hi: u16) -> i64 {
     b.range(lo..=hi).map(|(_, v)| *v).sum()
 }
 
 /// Resultat som inte är fört till eget kapital: allt i klass 3–8, med
 /// 8999 inräknat. Noll när bokslutsverifikationen är bokförd.
-fn unbooked_result(b: &Balances) -> i64 {
+pub(crate) fn unbooked_result(b: &Balances) -> i64 {
     -range_sum(b, 3000, 8999)
 }
 
-struct Statement<'a> {
-    names: &'a HashMap<u16, String>,
-    columns: Vec<(String, Balances)>,
+/// Vart en kolumns belopp leder.
+#[derive(Clone)]
+pub(crate) enum CellLink {
+    /// Ingen länk.
+    None,
+    /// Kontots sida i samma år, eventuellt en månad (`åååå-mm`).
+    ThisYear(Option<String>),
+    /// Kontots sida i ett annat år, med årets katalog.
+    Year(String),
+}
+
+impl CellLink {
+    fn wrap(&self, account: u16, value: i64, text: String) -> String {
+        if value == 0 {
+            return text;
+        }
+        match self {
+            CellLink::None => text,
+            CellLink::ThisYear(month) => format!(
+                "<a href=\"konto-{account}.html{}\">{text}</a>",
+                month.as_ref().map(|m| format!("#m{m}")).unwrap_or_default()
+            ),
+            CellLink::Year(dir) => {
+                format!("<a href=\"{UP}{dir}/konto-{account}.html\">{text}</a>")
+            }
+        }
+    }
+}
+
+pub(crate) struct Statement<'a> {
+    pub names: &'a HashMap<u16, String>,
+    pub columns: Vec<(String, Balances)>,
     /// -1 där kredit visas positivt.
-    sign: i64,
+    pub sign: i64,
     /// Resultat som inte är bokfört, per kolumn, visas under eget kapital.
-    unbooked: Vec<i64>,
+    pub unbooked: Vec<i64>,
+    /// Vart beloppen i varje kolumn leder; tomt för inga länkar.
+    pub links: Vec<CellLink>,
+    /// Konton med en sida i året, för länken på kontots namn.
+    pub pages: &'a BTreeSet<u16>,
 }
 
 impl Statement<'_> {
+    fn link(&self, k: usize) -> CellLink {
+        self.links.get(k).cloned().unwrap_or(CellLink::None)
+    }
+
     /// Om något konto i gruppen har ett belopp i någon kolumn, eller om
     /// gruppen är eget kapital och resultatet inte är bokfört.
     fn has_amounts(&self, lo: u16, hi: u16) -> bool {
@@ -1309,7 +1353,7 @@ impl Statement<'_> {
             || (lo == 2000 && self.unbooked.iter().any(|v| *v != 0))
     }
 
-    fn render(&self, b: &mut String, posts: &[Post], caption: &str) -> Result<()> {
+    pub(crate) fn render(&self, b: &mut String, posts: &[Post], caption: &str) -> Result<()> {
         let n = self.columns.len();
         writeln!(
             b,
@@ -1370,16 +1414,27 @@ impl Statement<'_> {
                         cells(&values)
                     )?;
                     for a in accounts {
-                        let values: Vec<i64> = self
+                        let linked: String = self
                             .columns
                             .iter()
-                            .map(|(_, c)| self.sign * c.get(&a).copied().unwrap_or(0))
+                            .enumerate()
+                            .map(|(k, (_, c))| {
+                                let raw = c.get(&a).copied().unwrap_or(0);
+                                format!(
+                                    "<td class=\"num\">{}</td>",
+                                    self.link(k).wrap(a, raw, amount(money(self.sign * raw)))
+                                )
+                            })
                             .collect();
+                        let number = if self.pages.contains(&a) {
+                            format!("<a href=\"konto-{a}.html\">{a}</a>")
+                        } else {
+                            a.to_string()
+                        };
                         writeln!(
                             b,
-                            "<tr class=\"rad\"><td><a href=\"huvudbok.html#k{a}\">{a}</a> {}</td>{}</tr>",
-                            esc(self.names.get(&a).map(String::as_str).unwrap_or("")),
-                            cells(&values)
+                            "<tr class=\"rad\"><td>{number} {}</td>{linked}</tr>",
+                            esc(self.names.get(&a).map(String::as_str).unwrap_or(""))
                         )?;
                     }
                     if extra.iter().any(|v| *v != 0) {
@@ -1628,11 +1683,18 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
         columns.push((p.label(), closing(&prev_tb)));
     }
     b.push_str("<h2>Resultaträkning</h2>\n");
+    let mut links = vec![CellLink::ThisYear(None)];
+    if let Some(p) = previous {
+        links.push(CellLink::Year(year_dir(&p)));
+    }
+    let pages: BTreeSet<u16> = tb.iter().map(|r| r.account.value()).collect();
     let rr = Statement {
         names: &names,
         unbooked: vec![0; columns.len()],
         columns,
         sign: -1,
+        links,
+        pages: &pages,
     };
     rr.render(
         &mut b,
@@ -1647,11 +1709,14 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
         (y.start.to_string(), start.clone()),
     ];
     let unbooked_cols = vec![unbooked, unbooked_result(&start)];
+    let year_links = vec![CellLink::ThisYear(None), CellLink::ThisYear(None)];
     let assets_stmt = Statement {
         names: &names,
         columns: columns.clone(),
         sign: 1,
         unbooked: vec![0, 0],
+        links: year_links.clone(),
+        pages: &pages,
     };
     assets_stmt.render(&mut b, ASSETS, "Tillgångar")?;
     let equity_stmt = Statement {
@@ -1659,6 +1724,8 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
         columns,
         sign: -1,
         unbooked: unbooked_cols,
+        links: year_links,
+        pages: &pages,
     };
     equity_stmt.render(&mut b, EQUITY_AND_LIABILITIES, "Eget kapital och skulder")?;
 
@@ -2046,60 +2113,6 @@ pub(crate) fn attachments(i: &Insyn) -> Result<String> {
     }
     b.push_str("</tbody></table></div>\n");
     Ok(i.page(&Frame::root("Underlag", Tab::Attachments), &b))
-}
-
-pub(crate) fn history(i: &Insyn) -> Result<String> {
-    let events = i.events()?;
-    let periods = i.all_periods()?;
-    let mut b = String::new();
-    b.push_str("<h1>Behandlingshistorik</h1>\n");
-    writeln!(
-        b,
-        "<p class=\"ingress\">Varje ändring i bokföringen som en händelse: vem, i vilken roll, vad och \
-         när, med gamla och nya värden. {} i ordning.</p>",
-        capital(&count(events.len(), "händelse", "händelser"))
-    )?;
-    b.push_str(
-        "<p>Händelserna bildar en hashkedja. Varje händelses hash räknas över händelsen och hashen \
-         före den, så om en händelse ändras eller tas bort går kedjan inte längre ihop, och kontrollen \
-         på översikten säger ifrån. Signerade händelser är beslut som gjorts med en registrerad nyckel.</p>\n",
-    );
-    if events.is_empty() {
-        return Ok(i.page(&Frame::root("Behandlingshistorik", Tab::History), &b));
-    }
-    b.push_str(
-        "<div class=\"rull\"><table class=\"bok historik\">\n<thead><tr><th scope=\"col\" class=\"num\">Nr</th><th scope=\"col\">Tid</th>\
-         <th scope=\"col\">Vem</th><th scope=\"col\">Händelse</th><th scope=\"col\">Hash</th></tr></thead>\n<tbody>\n",
-    );
-    for e in events {
-        let mut details = String::new();
-        if let Some(old) = &e.old_values {
-            let _ = write!(details, "Före:\n{}\n\n", pretty_json(old));
-        }
-        if let Some(new) = &e.new_values {
-            let _ = write!(details, "Efter:\n{}\n\n", pretty_json(new));
-        }
-        let _ = write!(
-            details,
-            "Programversion: {}\nHash: {}",
-            e.program_version, e.hash
-        );
-        writeln!(
-            b,
-            "<tr id=\"h{seq}\"><td class=\"num\">{seq}</td><td class=\"dag\">{}</td><td>{}</td><td>{}{}<br><span class=\"tyst\">{}</span>\
-             <details><summary>Detaljer</summary><pre>{}</pre></details></td><td class=\"hash\">{}</td></tr>",
-            time(&e.time),
-            who(e),
-            esc(action_label(&e.action)),
-            if e.signed { " <span class=\"signerad\">signerad</span>" } else { "" },
-            i.object_html("", e.object.as_deref().unwrap_or(""), &periods)?,
-            esc(&details),
-            esc(short_hash(&e.hash)),
-            seq = e.seq
-        )?;
-    }
-    b.push_str("</tbody></table></div>\n");
-    Ok(i.page(&Frame::root("Behandlingshistorik", Tab::History), &b))
 }
 
 pub(crate) fn system_doc(i: &Insyn) -> Result<String> {

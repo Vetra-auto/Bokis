@@ -1026,6 +1026,159 @@ fn the_last_passed_restore_drill_shows_on_the_overview_and_in_the_system_documen
         "{doc}"
     );
     assert!(!doc.contains("<b>kopian"), "{doc}");
-    let history = read(&f, "historik.html");
+    let history = read(&f, "historik-2026.html");
     assert!(history.contains("Återläsningsövning"), "{history}");
+    let copies = read(&f, "historik-2026-kopior.html");
+    assert!(copies.contains("Återläsningsövning"), "{copies}");
+    assert!(!copies.contains("Verifikation bokförd"), "{copies}");
+    let index = read(&f, "historik.html");
+    assert!(index.contains("historik-2026-kopior.html"), "{index}");
+}
+
+fn get(i: &Insyn, path: &str) -> String {
+    String::from_utf8(
+        i.get(path)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{path} saknas"))
+            .body,
+    )
+    .unwrap()
+}
+
+#[test]
+fn verification_lists_sort_by_series_month_attachment_and_correction() {
+    let f = fixture();
+    let i = insyn(&f, Mode::Export);
+    let page = get(&i, "ar-2026/verifikationer.html");
+    assert!(
+        page.contains("<section class=\"kontoblad\" id=\"serie-A\">"),
+        "{page}"
+    );
+    assert!(page.contains("<details id=\"m2026-02\">"), "{page}");
+    let without =
+        &page[page.find("id=\"utan-underlag\"").unwrap()..page.find("id=\"rattelser\"").unwrap()];
+    // Bokslutsverifikationen och rättelsen har inga egna underlag; A1 och A2 har.
+    assert!(
+        without.contains("v-B1.html") && without.contains("v-R1.html"),
+        "{without}"
+    );
+    assert!(!without.contains("v-A1.html"), "{without}");
+    let corrections = &page[page.find("id=\"rattelser\"").unwrap()..];
+    assert!(
+        corrections.contains("v-R1.html") && corrections.contains("v-A1.html"),
+        "{corrections}"
+    );
+    assert!(!page.contains("luckor i serien"));
+}
+
+#[test]
+fn every_account_has_a_page_and_the_reports_link_to_it() {
+    let f = fixture();
+    let i = insyn(&f, Mode::Export);
+    let bank = get(&i, "ar-2026/konto-1930.html");
+    // -1 000 (A1) + 1 250 (A2) + 1 000 och -1 000 (R1) = 250.
+    assert!(bank.contains("<strong>250,00</strong>"), "{bank}");
+    assert!(
+        bank.contains("<section class=\"kontoblad\" id=\"m2026-02\">"),
+        "{bank}"
+    );
+    assert!(bank.contains("<a href=\"#m2026-02\">2026-02</a>"), "{bank}");
+    // A1 och rättelsen R1, med samma datum, ger tre poster i januari.
+    let january =
+        &bank[bank.find("id=\"m2026-01\"").unwrap()..bank.find("id=\"m2026-02\"").unwrap()];
+    assert!(
+        january.contains("<details><summary>3 poster</summary>"),
+        "{january}"
+    );
+    assert!(bank.contains("v-A2.html"));
+    for missing in [
+        "ar-2026/konto-1931.html",
+        "ar-2026/konto-01930.html",
+        "ar-2026/konto-x.html",
+    ] {
+        assert!(i.get(missing).unwrap().is_none(), "{missing}");
+    }
+
+    let tb = get(&i, "ar-2026/saldobalans.html");
+    assert!(
+        tb.contains("<a href=\"konto-1930.html\">250,00</a>"),
+        "{tb}"
+    );
+    let annual = get(&i, "ar-2026/arsbokslut.html");
+    assert!(
+        annual.contains("<a href=\"konto-3010.html\">1\u{a0}000,00</a>"),
+        "{annual}"
+    );
+
+    let monthly = get(&i, "ar-2026/rapporter.html");
+    assert!(
+        monthly.contains("<a href=\"konto-3010.html#m2026-02\">1\u{a0}000,00</a>"),
+        "{monthly}"
+    );
+    assert!(monthly.contains("<th scope=\"col\" class=\"num\">2026-02-28</th>"));
+    assert!(monthly.contains("Balansräkning vid månadens slut"));
+}
+
+#[test]
+fn closing_attachments_show_what_each_balance_was_reconciled_against() {
+    let mut f = fixture();
+    let human = Actor::human("granskare");
+    f.store
+        .record_reconciliation(
+            &human,
+            acc(1930),
+            d(2026, 12, 31),
+            kr(25_000),
+            Some("Kontoutdrag december"),
+        )
+        .unwrap();
+    f.store
+        .record_reconciliation(&human, acc(2611), d(2026, 12, 31), kr(-20_000), None)
+        .unwrap();
+    let i = insyn(&f, Mode::Export);
+    let page = get(&i, "ar-2026/bilagor.html");
+    let bank = &page[page.find("id=\"b1930\"").unwrap()..];
+    assert!(bank.contains("Externt saldo"), "{bank}");
+    assert!(bank.contains("Kontoutdrag december"), "{bank}");
+    assert!(bank.contains("historik-2026.html#h"), "{bank}");
+    let vat = &page[page.find("id=\"b2611\"").unwrap()..];
+    assert!(
+        vat.contains("<span class=\"avvikelse\">-50,00</span>"),
+        "{vat}"
+    );
+    // Aktiekapitalet har ingen källa.
+    assert!(page.contains("id=\"b2099\""), "{page}");
+    assert!(
+        page.contains("1 konto har en skillnad mot sin källa"),
+        "{page}"
+    );
+    assert!(page.contains("är öppen och inte stängd"), "{page}");
+}
+
+#[test]
+fn the_history_is_split_by_year_and_category_and_prints_in_full() {
+    let f = fixture();
+    let i = insyn(&f, Mode::Export);
+    let vouchers = get(
+        &i,
+        "ar-2026/../historik-2026-verifikationer.html".trim_start_matches("ar-2026/../"),
+    );
+    assert!(vouchers.contains("Verifikation bokförd"), "{vouchers}");
+    assert!(!vouchers.contains("Bankrader inlästa"), "{vouchers}");
+    let bank = get(&i, "historik-2026-bank.html");
+    assert!(bank.contains("Bankrader inlästa"), "{bank}");
+    let print = get(&i, "historik-2026-utskrift.html");
+    assert!(print.contains("<details open>"), "{print}");
+    assert!(!get(&i, "historik-2026.html").contains("<details open>"));
+    for missing in [
+        "historik-2025.html",
+        "historik-26.html",
+        "historik-2026-x.html",
+        "historik-.html",
+    ] {
+        assert!(i.get(missing).unwrap().is_none(), "{missing}");
+    }
+    // Verifikationens händelser leder till årets historik.
+    let voucher = get(&i, "ar-2026/v-A1.html");
+    assert!(voucher.contains("../historik-2026.html#h"), "{voucher}");
 }

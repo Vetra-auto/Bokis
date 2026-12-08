@@ -57,13 +57,13 @@ kontrollen. Det är också rättat.
 
 **SIE och rapporter**
 - Inget föregående år i SIE (`#RAR -1`, `#UB -1`, `#RES -1`).
-- Rapporterna gäller hela år; ingen balans per datum och ingen resultatrapport per månad.
+- Rapporterna gäller hela år och månader; ingen balans per valfritt datum.
 
 ## Vyerna
 
-Insynen har redan grundbok, huvudbok, saldobalans, resultat- och balansräkning, moms, INK2,
-inventarier, behandlingshistorik och systemdokumentation. Det som saknas jämfört med Accounted är
-djup, i den här ordningen:
+Insynen hade grundbok, huvudbok, saldobalans, resultat- och balansräkning, moms, INK2,
+inventarier, behandlingshistorik och systemdokumentation. Det som saknades jämfört med Accounted
+var djup. Alla fem är byggda i december 2026 (`docs/insyn.md`):
 
 1. Bokslutsbilagor: en sida per balanskonto vid bokslutsdagen med saldo, vad det stämts av mot,
    differens och vem som signerade.

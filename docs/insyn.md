@@ -32,12 +32,16 @@ sessioner. Utan `--namn` får länken ditt namn och gäller 15 minuter.
 | Översikt | Kontrollstämpeln: hela `bok verify` (kedjan, serierna, varje signatur, perioderna, banken, underlagen i arkivet) med antal kontrollerade poster, räkenskapsåren med resultat och perioder, nycklarna och hur bokföringen förs |
 | Grundbok | Verifikationerna i registreringsordning med konteringen, rättelser åt båda hållen och en CSV för kalkylprogram |
 | Verifikation | Blanketten: datum, sammanställningsdag, registrering, motpart, kontering, underlaget bredvid (bild, PDF eller text), signaturen och hasharna, agentens förslag med modell, säkerhet och fullständigt svar, beslutet och alla händelser som rör den |
-| Huvudbok, saldobalans | Per konto med ingående balans, löpande saldo och utgående balans; kontonumren länkar mellan sidorna |
-| Årsbokslut | Resultat- och balansräkning efter BAS-grupperna med föregående år, och en bokslutskontroll: perioder stängda, bankrader avstämda, resultatet bokfört, balansräkningen balanserar, ingående balans mot föregående års utgående, ingående balans för nästa år, kontoavstämningar på bokslutsdagen |
+| Verifikationslistor | Årets verifikationer per serie (med luckor markerade), per månad, de som saknar underlag och rättelserna |
+| Huvudbok, saldobalans | Per konto med ingående balans, löpande saldo och utgående balans; kontonumren och saldona leder till kontots sida |
+| Kontosida (`konto-<nr>.html`) | Ett konto under året: föregående års utgående balans, ingående, debet, kredit och utgående per månad, och varje månads poster under rubriken |
+| Rapporter per månad | Resultaträkningen per månad och balansräkningen vid varje månads slut, konto för konto, med hela året och föregående år; varje belopp leder till kontots sida och månad |
+| Årsbokslut | Resultat- och balansräkning efter BAS-grupperna med föregående år, där varje belopp leder till kontots sida, och en bokslutskontroll: perioder stängda, bankrader avstämda, resultatet bokfört, balansräkningen balanserar, ingående balans mot föregående års utgående, ingående balans för nästa år, kontoavstämningar på bokslutsdagen |
+| Bokslutsbilagor | Varje balanskonto vid årets slut med saldot, vad det stämts av mot (bankens saldo, inventarieregistret eller ett externt saldo från `bok avstam`), skillnaden och vem som stämde av, och vem som stängde årets sista period |
 | Moms | Rutorna för året med kontona bakom, och per månad |
 | Bank | Bankraderna och vad var och en stämdes av mot, och kontoavstämningarna |
 | Underlag | Alla mottagna underlag med status och verifikation, även dubbletter och sådant som inte bokförts |
-| Behandlingshistorik | Varje händelse med vem, roll, vad, när, gamla och nya värden och hash |
+| Behandlingshistorik | Antal händelser per år och kategori; en sida per år och per kategori med vem, roll, vad, när, gamla och nya värden och hash, och en utskriftsversion med alla detaljer öppna |
 | Systemdokumentation, Export | Samma systemdokumentation som `bok systemdokumentation`, och hur kopian kontrolleras |
 
 Exporten innehåller sidorna, underlagen byte för byte, SIE 4 per år, grundboken som CSV och
