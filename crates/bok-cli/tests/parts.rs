@@ -1037,6 +1037,13 @@ fn closing_proposals_through_the_command_line() {
     );
     assert!(out.contains("bok godkann 2"), "{out}");
     env.ok(&["godkann", "2"]);
+    let err = env.fails(&["bokslut", "ib", "--year", &year]);
+    assert!(err.contains("är inte stängt"), "{err}");
+    for month in 1..=12 {
+        let period = format!("{year}-{month:02}");
+        env.ok(&["period", "review", &period]);
+        env.ok(&["period", "close", &period]);
+    }
     let out = env.ok(&["bokslut", "ib", "--year", &year]);
     assert!(
         out.contains("Ingående balans") && out.contains("bok godkann 3"),

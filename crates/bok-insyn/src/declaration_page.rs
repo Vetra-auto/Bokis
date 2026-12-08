@@ -105,9 +105,8 @@ pub(crate) fn declaration(i: &Insyn, y: &FiscalYear) -> Result<String> {
          tidigare år, anges när filerna skrivs med <code>bok deklaration ink2</code>; de finns inte \
          med här.</p>\n",
     );
-    let computed = bok_bokslut::input::declaration_input(i.store, y, Vec::new())
-        .map_err(|e| e.to_string())
-        .and_then(|input| Declaration::compute_bas(&input).map_err(|e| e.to_string()));
+    let computed =
+        bok_bokslut::input::declaration(i.store, y, Vec::new()).map_err(|e| e.to_string());
     match computed {
         Ok(d) => body(&mut b, &d)?,
         Err(e) => writeln!(

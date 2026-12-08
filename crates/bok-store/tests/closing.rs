@@ -20,6 +20,7 @@ fn with_closing_accounts(b: &mut Book) {
             d(2026, 1, 1),
             &[
                 change(2099, "Årets resultat"),
+                change(2898, "Outtagen vinstutdelning"),
                 change(8999, "Årets resultat"),
             ],
             &b.signer,
@@ -77,6 +78,14 @@ fn year_result_then_opening_balances() {
             .is_err()
     );
 
+    // Ingående balans först när året är stängt.
+    let err = b
+        .store
+        .propose_opening_balances(&system, b.year.id)
+        .unwrap_err();
+    assert!(err.to_string().contains("är inte stängt"), "{err}");
+    let year = b.year.id;
+    b.close_year(year);
     let ib = b
         .store
         .propose_opening_balances(&system, b.year.id)
@@ -108,7 +117,98 @@ fn year_result_then_opening_balances() {
         err.to_string().contains("redan en bokförd ingående balans"),
         "{err}"
     );
+
+    // Vinstdispositionen enligt stämman i det nya året: 500 kr balanseras och
+    // 200 kr delas ut.
+    let err = b
+        .store
+        .propose_profit_allocation(
+            &b.human,
+            next.id,
+            d(2026, 5, 20),
+            kr(20_000),
+            acc(2099),
+            acc(2091),
+            acc(2898),
+        )
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("ligger inte i räkenskapsåret"),
+        "{err}"
+    );
+    let allocation = b
+        .store
+        .propose_profit_allocation(
+            &b.human,
+            next.id,
+            d(2027, 5, 20),
+            kr(20_000),
+            acc(2099),
+            acc(2091),
+            acc(2898),
+        )
+        .unwrap();
+    let p = b.store.proposal(allocation).unwrap();
+    assert_eq!(p.series, bok_store::bok_core::Series::A);
+    let lines: Vec<(String, i64, i64)> = p
+        .lines
+        .iter()
+        .map(|l| (l.account.to_string(), l.debit.ore(), l.credit.ore()))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            ("2099".to_string(), 70_000, 0),
+            ("2091".to_string(), 0, 50_000),
+            ("2898".to_string(), 0, 20_000),
+        ]
+    );
+    b.set_today(d(2027, 5, 20));
+    b.approve(allocation);
+    let err = b
+        .store
+        .propose_profit_allocation(
+            &b.human,
+            next.id,
+            d(2027, 5, 21),
+            kr(0),
+            acc(2099),
+            acc(2091),
+            acc(2898),
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("troligen gjord"), "{err}");
     assert!(b.store.verify().unwrap().is_ok());
+}
+
+#[test]
+fn the_closing_steps_wait_for_undecided_proposals() {
+    let mut b = book();
+    with_closing_accounts(&mut b);
+    b.post_purchase(d(2026, 3, 21), "Inköp", 30_000);
+    // Ett inköp som väntar på beslut ändrar resultatet.
+    let waiting = b.propose(&b.purchase(d(2026, 12, 30), "Sen faktura", 5410, 10_000));
+    let err = b
+        .store
+        .propose_year_result(&b.human, b.year.id, acc(8999), acc(2099))
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("väntar på beslut")
+            && err.to_string().contains(&waiting.to_string()),
+        "{err}"
+    );
+    b.approve(waiting);
+    let result = b
+        .store
+        .propose_year_result(&b.human, b.year.id, acc(8999), acc(2099))
+        .unwrap();
+    // Samma slags förslag hindrar inte sig självt.
+    assert_eq!(
+        b.store
+            .propose_year_result(&b.human, b.year.id, acc(8999), acc(2099))
+            .unwrap(),
+        result
+    );
 }
 
 #[test]

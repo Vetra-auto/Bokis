@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Subcommand};
 
-use bok_deklaration::{Declaration, FormKind, ManualValue};
+use bok_deklaration::{FormKind, ManualValue};
 use bok_sru::MediaProvider;
 use bok_store::bok_core::Money;
 use bok_store::bok_core::canonical::sha256_hex;
@@ -94,8 +94,7 @@ pub fn declaration(ctx: &Ctx, cmd: DeclarationCmd) -> Result<()> {
         .iter()
         .map(|f| parse_manual(f))
         .collect::<Result<Vec<_>>>()?;
-    let input = bok_bokslut::input::declaration_input(&store, &y, manual)?;
-    let decl = Declaration::compute_bas(&input)?;
+    let decl = bok_bokslut::input::declaration(&store, &y, manual)?;
     let summary = bok_deklaration::summary::markdown(&decl);
 
     for c in &decl.checks {
@@ -108,8 +107,8 @@ pub fn declaration(ctx: &Ctx, cmd: DeclarationCmd) -> Result<()> {
         println!("Obs: {w}");
     }
     let provider = MediaProvider {
-        org_number: input.org_number.clone(),
-        name: input.company_name.clone(),
+        org_number: decl.org_number.clone(),
+        name: decl.company_name.clone(),
         postal_code: a.postnr,
         city: a.postort,
         address: a.adress,

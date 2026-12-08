@@ -121,6 +121,29 @@ impl Book {
         }
     }
 
+    /// Stänger räkenskapsårets alla perioder, som vid bokslutet.
+    #[allow(dead_code)]
+    pub fn close_year(&mut self, fiscal_year_id: i64) {
+        for p in self.store.periods(fiscal_year_id).unwrap() {
+            self.store
+                .transition_period(
+                    &self.human,
+                    p.id,
+                    bok_store::bok_core::PeriodStatus::UnderReview,
+                    None,
+                )
+                .unwrap();
+            self.store
+                .transition_period(
+                    &self.human,
+                    p.id,
+                    bok_store::bok_core::PeriodStatus::Closed,
+                    Some(&self.signer),
+                )
+                .unwrap();
+        }
+    }
+
     pub fn proposal(
         &self,
         series: Series,

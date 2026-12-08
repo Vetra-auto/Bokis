@@ -66,6 +66,7 @@ pub fn propose_tax(
             "skatten bokförs på ett resultatkonto mot ett balanskonto, inte {expense} och {liability}"
         )));
     }
+    store.require_decided(year, "bokslut:skatt:", "Skatten")?;
     let declaration = checked_declaration(store, year, manual)?;
     let booked = store.account_balance(expense, year.end)?;
     let difference = Money::from_ore(declaration.tax.tax_ore - booked.ore());

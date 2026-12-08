@@ -50,6 +50,27 @@ pub enum ClosingCmd {
     /// Räknar bolagsskatten ur deklarationens överskott och föreslår den (serie B).
     #[command(visible_alias = "skatt")]
     Tax(crate::year_end_cmd::TaxArgs),
+    /// Föreslår vinstdispositionen enligt årsstämman i det nya året: föregående års resultat
+    /// från 2099 till balanserad vinst (2091) och en beslutad utdelning till 2898 (serie A).
+    #[command(visible_alias = "vinstdisposition")]
+    ProfitAllocation {
+        /// Året dispositionen bokförs i, året efter det som avslutats [standard: året som
+        /// omfattar stämmodagen].
+        #[arg(long)]
+        year: Option<String>,
+        /// Årsstämmans datum.
+        #[arg(long, visible_alias = "datum")]
+        date: String,
+        /// Utdelningen som stämman beslutat, i kronor: 10000 eller 10 000,00.
+        #[arg(long, visible_alias = "utdelning", default_value = "0")]
+        dividend: String,
+        #[arg(long, default_value = "2099")]
+        result_account: AccountNumber,
+        #[arg(long, default_value = "2091")]
+        retained_account: AccountNumber,
+        #[arg(long, default_value = "2898")]
+        dividend_account: AccountNumber,
+    },
 }
 
 pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
@@ -87,6 +108,32 @@ pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
         ClosingCmd::OpeningBalance { year } => {
             let y = resolve_year(&store, year.as_deref())?;
             store.propose_opening_balances(&actor, y.id)?
+        }
+        ClosingCmd::ProfitAllocation {
+            year,
+            date,
+            dividend,
+            result_account,
+            retained_account,
+            dividend_account,
+        } => {
+            let date = crate::input::parse_date(&date)?;
+            let y = match year.as_deref() {
+                Some(_) => resolve_year(&store, year.as_deref())?,
+                None => store.fiscal_year_for_date(date)?.ok_or_else(|| {
+                    anyhow::anyhow!("inget räkenskapsår omfattar stämmodagen {date}")
+                })?,
+            };
+            let dividend = bok_store::bok_core::Money::parse(&dividend)?;
+            store.propose_profit_allocation(
+                &actor,
+                y.id,
+                date,
+                dividend,
+                result_account,
+                retained_account,
+                dividend_account,
+            )?
         }
         ClosingCmd::Depreciation { .. }
         | ClosingCmd::Accrual(_)

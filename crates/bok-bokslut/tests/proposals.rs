@@ -35,6 +35,14 @@ struct Book {
 }
 
 fn book() -> Book {
+    book_with(&[
+        (d(2026, 4, 27), d(2026, 12, 31)),
+        (d(2027, 1, 1), d(2027, 12, 31)),
+    ])
+}
+
+/// En bokföring med räkenskapsåren `years`; `Book::year` är det första.
+fn book_with(years: &[(NaiveDate, NaiveDate)]) -> Book {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bokis.db");
     let signer = SoftwareSigner::from_seed([7; 32]);
@@ -58,12 +66,11 @@ fn book() -> Book {
     )
     .unwrap();
     let human = Actor::human("granskare");
-    let year = store
-        .add_fiscal_year(&human, d(2026, 4, 27), d(2026, 12, 31))
-        .unwrap();
-    store
-        .add_fiscal_year(&human, d(2027, 1, 1), d(2027, 12, 31))
-        .unwrap();
+    let added: Vec<FiscalYear> = years
+        .iter()
+        .map(|(start, end)| store.add_fiscal_year(&human, *start, *end).unwrap())
+        .collect();
+    let year = added[0];
     let chart: Vec<AccountChange> = [
         (1220, "Inventarier och verktyg"),
         (1229, "Ackumulerade avskrivningar på inventarier"),
@@ -95,7 +102,7 @@ fn book() -> Book {
     })
     .collect();
     store
-        .change_chart(&human, d(2026, 4, 27), &chart, &signer)
+        .change_chart(&human, years[0].0, &chart, &signer)
         .unwrap();
     Book {
         store,
@@ -548,4 +555,79 @@ fn a_deficit_gives_no_reserve() {
     let outcome = propose_reserve(&mut b, None).unwrap();
     assert_eq!(outcome.max, Money::ZERO);
     assert!(outcome.proposed.is_none());
+}
+
+#[test]
+fn the_declaration_reminds_of_pension_tax_last_years_deficit_and_fund_income() {
+    // Två år som båda har INK2-förteckningen för 2026P4.
+    let mut b = book_with(&[
+        (d(2026, 1, 1), d(2026, 9, 30)),
+        (d(2026, 10, 1), d(2026, 12, 31)),
+    ]);
+    b.store
+        .change_chart(
+            &b.human,
+            d(2026, 1, 1),
+            &[AccountChange {
+                number: acc(7411),
+                name: "Premier för kollektiva pensionsförsäkringar".into(),
+                active: true,
+                sru: None,
+                vat_code: None,
+            }],
+            &b.signer,
+        )
+        .unwrap();
+    // Det första året går med förlust.
+    b.post(
+        d(2026, 6, 1),
+        "Försäkring",
+        vec![
+            Line::debit(acc(6310), kr(12_000)),
+            Line::credit(acc(1930), kr(12_000)),
+        ],
+    );
+    let next = b
+        .store
+        .fiscal_years()
+        .unwrap()
+        .into_iter()
+        .find(|y| y.start == d(2026, 10, 1))
+        .unwrap();
+    b.post(
+        d(2026, 10, 10),
+        "Pensionspremie",
+        vec![
+            Line::debit(acc(7411), kr(5_000)),
+            Line::credit(acc(1930), kr(5_000)),
+        ],
+    );
+    let decl = bok_bokslut::input::declaration(&b.store, &next, vec![]).unwrap();
+    let warnings = decl.warnings.join("\n");
+    assert!(
+        warnings.contains("INK2 1.4") && warnings.contains("5 000"),
+        "{warnings}"
+    );
+    assert!(
+        warnings.contains("4.14a") && warnings.contains("12 000"),
+        "{warnings}"
+    );
+    // Uppgifterna för hand tystar påminnelserna.
+    let decl = bok_bokslut::input::declaration(
+        &b.store,
+        &next,
+        vec![
+            ("1.4".into(), bok_deklaration::ManualValue::Amount(5_000)),
+            ("4.14a".into(), bok_deklaration::ManualValue::Amount(12_000)),
+        ],
+    )
+    .unwrap();
+    assert!(
+        !decl
+            .warnings
+            .iter()
+            .any(|w| w.contains("INK2 1.4") || w.contains("4.14a")),
+        "{:?}",
+        decl.warnings
+    );
 }

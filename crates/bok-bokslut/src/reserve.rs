@@ -110,6 +110,9 @@ pub fn propose_reserve(
             "avsättningen bokförs på ett resultatkonto mot ett balanskonto, inte {expense} och {fund_account}"
         )));
     }
+    // Skatten räknas på resultatet efter avsättningen, så ett skatteförslag
+    // som väntar blir fel; det läggs om efteråt.
+    store.require_decided(year, "bokslut:periodiseringsfond:", "Periodiseringsfonden")?;
     let has_schablon = manual.iter().any(|(k, _)| k.trim() == "4.6a");
     let declaration = checked_declaration(store, year, manual)?;
     // Fonder vid årets ingång ger en schablonintäkt (IL 30 kap. 6 a §) som
