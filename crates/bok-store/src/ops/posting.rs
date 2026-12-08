@@ -19,8 +19,8 @@ use bok_core::voucher::{
 
 use super::{
     check_accounts, check_attachment_usable, corrected_original, counterparty_by_id, decision_for,
-    fiscal_year_by_id, period_by_id, period_for_date, proposal_by_id, require_human,
-    stored_local_date, verify_registered,
+    existing_correction, fiscal_year_by_id, latest_open_period_in_year, period_by_id,
+    period_for_date, proposal_by_id, require_human, stored_local_date, verify_registered,
 };
 use crate::model::*;
 use crate::write::{Actor, EventDraft};
@@ -44,13 +44,20 @@ impl Store {
             }
 
             // Perioden: förslagets datum, eller för en rättelse originalets
-            // period om den är öppen och annars den period som är öppen nu.
+            // period om den är öppen och annars en senare öppen period, i
+            // originalets räkenskapsår om det går. En verifikation rättas en
+            // gång; en felaktig rättelse rättas i sin tur.
             let (period, date, changes) = match p.corrects {
                 None => {
                     let period = period_for_date(tx, p.date)?.ok_or(StoreError::NoPeriod(p.date))?;
                     (period, p.date, None)
                 }
                 Some(original_id) => {
+                    if let Some(existing) = existing_correction(tx, original_id)? {
+                        return Err(StoreError::Invalid(format!(
+                            "verifikationen är redan rättad genom {existing}; rätta {existing} om också den är fel"
+                        )));
+                    }
                     let original_period_id: i64 = tx.query_row(
                         "SELECT period_id FROM verifikationer WHERE id = ?1",
                         params![original_id],
@@ -59,18 +66,31 @@ impl Store {
                     let original_period = period_by_id(tx, original_period_id)?;
                     match placement(original_period.status) {
                         Placement::OriginalPeriod => (original_period, p.date, None),
-                        Placement::CurrentPeriod => {
+                        Placement::LaterPeriod => {
                             let today = ctx.today;
-                            let period = period_for_date(tx, today)?.ok_or(StoreError::NoPeriod(today))?;
+                            let period = match latest_open_period_in_year(
+                                tx,
+                                original_period.fiscal_year_id,
+                                original_period.end,
+                                today,
+                            )? {
+                                Some(period) => period,
+                                None => period_for_date(tx, today)?.ok_or(StoreError::NoPeriod(today))?,
+                            };
+                            // Dagens datum om det ligger i perioden, annars
+                            // periodens sista dag: rättelsen hör till det år
+                            // vars fel den rättar.
+                            let date = today.clamp(period.start, period.end);
                             let changes = json!({
-                                "datum": { "forslag": p.date.to_string(), "bokford": today.to_string() },
+                                "datum": { "forslag": p.date.to_string(), "bokford": date.to_string() },
                                 "skal": format!(
-                                    "originalets period {} är {}; rättelsen bokförs i den period som är öppen nu",
+                                    "originalets period {} är {}; rättelsen bokförs i {}, den senaste öppna perioden i originalets räkenskapsår eller annars perioden som omfattar i dag",
                                     original_period.label(),
-                                    original_period.status
+                                    original_period.status,
+                                    period.label()
                                 ),
                             });
-                            (period, today, Some(changes))
+                            (period, date, Some(changes))
                         }
                     }
                 }

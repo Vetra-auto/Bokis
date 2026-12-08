@@ -193,9 +193,10 @@ impl Book {
     }
 }
 
-/// Tar bort schemaversion 5:s kolumner, för tester som låtsas att en
-/// bokföring kommer från en äldre version.
+/// Tar bort schemaversion 6:s spärr och version 5:s kolumner, för tester som
+/// låtsas att en bokföring kommer från en äldre version.
 #[allow(dead_code)]
-pub const DROP_V5: &str = "ALTER TABLE motparter DROP COLUMN adress; \
+pub const DROP_V5: &str = "DROP TRIGGER rattelser_en_gang; \
+    ALTER TABLE motparter DROP COLUMN adress; \
     ALTER TABLE forslag DROP COLUMN motpart_adress; \
     ALTER TABLE verifikationer DROP COLUMN motpart_adress;";

@@ -107,6 +107,49 @@ pub(crate) fn period_for_date(conn: &Connection, date: NaiveDate) -> Result<Opti
         .optional()?)
 }
 
+/// Den senaste öppna perioden i räkenskapsåret som börjar efter `after` och
+/// senast `today`: där en rättelse av en stängd period i ett år som inte är
+/// avslutat bokförs.
+pub(crate) fn latest_open_period_in_year(
+    conn: &Connection,
+    fiscal_year_id: i64,
+    after: NaiveDate,
+    today: NaiveDate,
+) -> Result<Option<Period>> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {PERIOD_COLUMNS} FROM perioder
+                 WHERE rakenskapsar_id = ?1 AND start > ?2 AND start <= ?3 AND status = 'oppen'
+                 ORDER BY start DESC LIMIT 1"
+            ),
+            params![fiscal_year_id, after.to_string(), today.to_string()],
+            period_from_row,
+        )
+        .optional()?)
+}
+
+/// Rättelsen som redan är bokförd för verifikationen, till exempel "R1".
+pub(crate) fn existing_correction(
+    conn: &Connection,
+    original_id: i64,
+) -> Result<Option<VoucherRef>> {
+    conn.query_row(
+        "SELECT v.serie, v.nummer FROM rattelser r JOIN verifikationer v ON v.id = r.rattelse_id
+         WHERE r.original_id = ?1",
+        params![original_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+    )
+    .optional()?
+    .map(|(series, number)| {
+        Ok(VoucherRef {
+            series: parse_series(&series)?,
+            number,
+        })
+    })
+    .transpose()
+}
+
 /// Kontot som det ser ut i kontoplanen vid `date`.
 pub(crate) fn account_at(
     conn: &Connection,

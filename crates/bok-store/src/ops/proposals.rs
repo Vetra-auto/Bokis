@@ -12,8 +12,8 @@ use bok_core::voucher::{
 use bok_core::{Series, VoucherRef};
 
 use super::{
-    check_accounts, check_attachment_usable, counterparty_by_id, decision_for, parse_series,
-    period_for_date, proposal_by_id, require_human, voucher_lines,
+    check_accounts, check_attachment_usable, counterparty_by_id, decision_for, existing_correction,
+    parse_series, period_for_date, proposal_by_id, require_human, voucher_lines,
 };
 use crate::model::*;
 use crate::write::{Actor, EventDraft};
@@ -175,6 +175,24 @@ impl Store {
             series: parse_series(&series)?,
             number,
         };
+        if let Some(existing) = existing_correction(conn, original_id)? {
+            return Err(StoreError::Invalid(format!(
+                "{reference} är redan rättad genom {existing}; rätta {existing} om också den är fel"
+            )));
+        }
+        let pending: Option<i64> = conn
+            .query_row(
+                "SELECT f.id FROM forslag f
+                 WHERE f.rattar = ?1 AND NOT EXISTS (SELECT 1 FROM beslut b WHERE b.forslag_id = f.id)",
+                params![original_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(id) = pending {
+            return Err(StoreError::Invalid(format!(
+                "förslag {id} rättar redan {reference} och väntar på beslut; godkänn eller avslå det först"
+            )));
+        }
         let date = parse_date(&date)?;
         let original_lines = voucher_lines(conn, original_id)?;
         // Omvända rader måste finnas i kontoplanen men får vara inaktiva nu;

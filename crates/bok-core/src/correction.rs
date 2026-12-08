@@ -48,16 +48,18 @@ pub fn correction_description(original: VoucherRef, reason: &str) -> String {
 pub enum Placement {
     /// I originalets period, med originalets datum.
     OriginalPeriod,
-    /// I den period som är öppen nu, med dagens datum.
-    CurrentPeriod,
+    /// I en senare öppen period: den senaste som har börjat i originalets
+    /// räkenskapsår, annars den period som omfattar i dag. Ett fel i ett år
+    /// som inte är avslutat rättas alltså i samma år.
+    LaterPeriod,
 }
 
-/// I originalets period om den är öppen, annars i den period som är öppen nu.
+/// I originalets period om den är öppen, annars i en senare öppen period.
 pub fn placement(original_period: PeriodStatus) -> Placement {
     if original_period.allows_posting() {
         Placement::OriginalPeriod
     } else {
-        Placement::CurrentPeriod
+        Placement::LaterPeriod
     }
 }
 
@@ -94,11 +96,8 @@ mod tests {
     #[test]
     fn placement_follows_the_original_period() {
         assert_eq!(placement(PeriodStatus::Open), Placement::OriginalPeriod);
-        assert_eq!(
-            placement(PeriodStatus::UnderReview),
-            Placement::CurrentPeriod
-        );
-        assert_eq!(placement(PeriodStatus::Closed), Placement::CurrentPeriod);
-        assert_eq!(placement(PeriodStatus::Locked), Placement::CurrentPeriod);
+        assert_eq!(placement(PeriodStatus::UnderReview), Placement::LaterPeriod);
+        assert_eq!(placement(PeriodStatus::Closed), Placement::LaterPeriod);
+        assert_eq!(placement(PeriodStatus::Locked), Placement::LaterPeriod);
     }
 }

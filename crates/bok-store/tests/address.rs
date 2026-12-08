@@ -145,7 +145,7 @@ fn a_version_4_book_gets_the_columns_and_keeps_its_signatures() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, bok_store::SCHEMA_VERSION);
     assert_eq!(
         store
             .voucher(posted.voucher_id)

@@ -67,6 +67,10 @@ så signaturer från före version 5 verifieras som förut. Arkivplanen och insy
 egna tabeller; de är händelser i behandlingshistoriken (`arkivplan.satt`, `insyn.lank.skapad`,
 `insyn.lank.aterkallad`, `insyn.inloggning`).
 
+Schemaversion 6 (`schema_v6.sql`) lägger till spärren `rattelser_en_gang`: en verifikation rättas
+en gång. En andra rättelse skulle vända originalets rader en gång till. Är rättelsen fel rättas den
+i sin tur.
+
 ## Granskningar
 
 En fristående granskning av nattens kod hittade sex brister, som alla är åtgärdade och har
