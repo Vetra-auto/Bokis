@@ -70,6 +70,10 @@ pub struct BankRow {
     /// Stabilt id för dubblettkontroll mellan överlappande utdrag.
     #[serde(rename = "post_id")]
     pub entry_id: String,
+    /// Id:n som samma rad fick av tidigare versioner av Bokis, så att en rad
+    /// som redan är inläst inte läses in igen när id:t räknas på nytt sätt.
+    #[serde(skip)]
+    pub previous_entry_ids: Vec<String>,
 }
 
 /// Ett kontoutdrag med rader och saldon.
@@ -186,11 +190,36 @@ pub(crate) fn parse_date(text: &str, format: &str) -> Result<NaiveDate, BankErro
 }
 
 /// Sätter stabila post-id:n. Identiska rader i samma fil skiljs åt med ett löpnummer.
+///
+/// En rad med bankens eget id (`bank_refs`) får id:t ur det:
+///
+/// - I camt.053 är `AcctSvcrRef` bara säkert unikt i ett utdrag; en bank som
+///   numrerar om per utdrag ger samma referens åt olika rader. Id:t räknas
+///   därför ur referensen, bokföringsdagen och beloppet.
+/// - I en CSV-fil (Lunar) och i Stripes saldohistorik är transaktions-id:t
+///   unikt hos banken. Id:t räknas ur det ensamt, utan kontots etikett från
+///   `--csv-account`, så att samma fil med en annan etikett inte läses in två
+///   gånger.
+///
+/// Det id som tidigare versioner gav (källa, konto och referens) sparas i
+/// `previous_entry_ids`, så att redan inlästa rader känns igen.
 pub(crate) fn assign_entry_ids(rows: &mut [BankRow], source: &str, bank_refs: &[Option<String>]) {
+    let digest = |basis: &str| hex::encode(Sha256::digest(basis.as_bytes()));
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for (i, row) in rows.iter_mut().enumerate() {
-        let basis = match bank_refs.get(i).cloned().flatten() {
-            Some(bank_ref) => format!("{source}|{}|ref|{bank_ref}", row.account),
+        let (basis, previous) = match bank_refs.get(i).cloned().flatten() {
+            Some(bank_ref) => {
+                let before = format!("{source}|{}|ref|{bank_ref}", row.account);
+                let basis = if source == "camt053" {
+                    format!(
+                        "{source}|{}|ref|{bank_ref}|{}|{}",
+                        row.account, row.booking_date, row.amount_ore
+                    )
+                } else {
+                    format!("{source}|ref|{bank_ref}")
+                };
+                (basis, vec![digest(&before)])
+            }
             None => {
                 let key = format!(
                     "{source}|{}|{}|{}|{}|{}|{}",
@@ -203,10 +232,11 @@ pub(crate) fn assign_entry_ids(rows: &mut [BankRow], source: &str, bank_refs: &[
                 );
                 let n = seen.entry(key.clone()).or_insert(0);
                 *n += 1;
-                format!("{key}|{n}")
+                (format!("{key}|{n}"), Vec::new())
             }
         };
-        row.entry_id = hex::encode(Sha256::digest(basis.as_bytes()));
+        row.entry_id = digest(&basis);
+        row.previous_entry_ids = previous;
     }
 }
 

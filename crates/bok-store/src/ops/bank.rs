@@ -161,8 +161,9 @@ fn digits(text: &str) -> Vec<String> {
 
 impl Store {
     /// Läser in rader från ett mottaget kontoutdrag. `account` är bankens
-    /// bokföringskonto, till exempel 1930. Rader vars `post_id` redan finns
-    /// hoppas över, så samma fil kan läsas in igen.
+    /// bokföringskonto, till exempel 1930. Rader vars `post_id` eller
+    /// tidigare id (`previous_post_ids`) redan finns hoppas över, så samma fil
+    /// kan läsas in igen.
     pub fn import_bank_rows(
         &mut self,
         actor: &Actor,
@@ -205,11 +206,14 @@ impl Store {
                     row.currency.trim()
                 )));
             }
-            let known: bool = conn.query_row(
-                "SELECT EXISTS (SELECT 1 FROM bankrader WHERE post_id = ?1)",
-                params![row.post_id],
-                |r| r.get(0),
-            )?;
+            let mut known = false;
+            for id in std::iter::once(&row.post_id).chain(&row.previous_post_ids) {
+                known |= conn.query_row::<bool, _, _>(
+                    "SELECT EXISTS (SELECT 1 FROM bankrader WHERE post_id = ?1)",
+                    params![id.to_ascii_lowercase()],
+                    |r| r.get(0),
+                )?;
+            }
             if known
                 || new_rows
                     .iter()

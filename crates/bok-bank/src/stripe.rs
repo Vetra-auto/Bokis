@@ -169,6 +169,7 @@ pub fn parse(text: &str, account: &str) -> Result<Vec<BankRow>, BankError> {
                 counterparty: Some("Stripe".into()),
                 balance_ore: None,
                 entry_id: String::new(),
+                previous_entry_ids: Vec::new(),
             },
             id.to_string(),
         ));

@@ -187,7 +187,10 @@ bok-review --db ~/.local/share/bokis/bokis.db
 Lunar Business har ingen camt.053. Exportera i stället CSV under kontots Detaljer, "Exportera
 kontoutdrag", med filformatet CSV och utan bilagor. Bokis känner igen filen på rubrikraden, läser
 raderna i tidsordning (Lunar lägger den senaste först) och kontrollerar saldot med radernas saldon.
-Samma rad känns igen på Lunars transaktions-id, så exporter som överlappar ger inga dubbletter.
+Samma rad känns igen på Lunars transaktions-id, så exporter som överlappar ger inga dubbletter,
+och etiketten i `--csv-account` spelar ingen roll för det. Rader som lästes in före 2026-12-08 känns
+igen bara med samma etikett som då. I camt.053 känns en rad igen på bankens referens
+(`AcctSvcrRef`) tillsammans med datum och belopp, eftersom en del banker numrerar om per utdrag.
 
 ## Moms
 

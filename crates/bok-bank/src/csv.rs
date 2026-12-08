@@ -270,6 +270,7 @@ pub fn parse_csv(data: &[u8], format: &CsvFormat) -> Result<Vec<BankRow>, BankEr
             counterparty: None,
             balance_ore,
             entry_id: String::new(),
+            previous_entry_ids: Vec::new(),
         });
     }
     if format.order == RowOrder::NewestFirst {
@@ -414,6 +415,17 @@ mod tests {
         let after = parse_csv(renamed.as_bytes(), &format).unwrap();
         assert_eq!(before[2].entry_id, after[2].entry_id);
         assert_ne!(before[0].entry_id, before[1].entry_id);
+    }
+
+    #[test]
+    fn a_lunar_row_keeps_its_id_under_another_label() {
+        let a = parse_csv(LUNAR.as_bytes(), &CsvFormat::lunar("97100000001")).unwrap();
+        let b = parse_csv(LUNAR.as_bytes(), &CsvFormat::lunar("Lunar")).unwrap();
+        assert_eq!(a[0].entry_id, b[0].entry_id);
+        // Tidigare versioner tog med etiketten; det id:t följer med så att
+        // rader inlästa med samma etikett känns igen.
+        assert_ne!(a[0].previous_entry_ids, b[0].previous_entry_ids);
+        assert_ne!(a[0].previous_entry_ids[0], a[0].entry_id);
     }
 
     #[test]

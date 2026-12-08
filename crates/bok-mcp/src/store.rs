@@ -1078,6 +1078,7 @@ mod tests {
             reference: Some("2026311".into()),
             counterparty: Some("Exempel Hosting AB".into()),
             balance: None,
+            previous_post_ids: Vec::new(),
         };
         f.backend
             .store

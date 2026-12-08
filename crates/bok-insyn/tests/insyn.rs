@@ -227,6 +227,7 @@ fn fixture() -> Fixture {
         reference: None,
         counterparty: Some("Kund AB".into()),
         balance: None,
+        previous_post_ids: Vec::new(),
     };
     store
         .import_bank_rows(

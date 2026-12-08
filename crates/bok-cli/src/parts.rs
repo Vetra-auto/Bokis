@@ -588,6 +588,7 @@ fn bank_import(
                 reference: r.reference.clone(),
                 counterparty: r.counterparty.clone(),
                 balance: r.balance_ore.map(Money::from_ore),
+                previous_post_ids: r.previous_entry_ids.clone(),
             });
         }
     }

@@ -27,6 +27,7 @@ fn row(n: u8, day: u32, ore: i64, text: &str) -> NewBankRow {
         reference: None,
         counterparty: None,
         balance: None,
+        previous_post_ids: Vec::new(),
     }
 }
 
@@ -681,4 +682,26 @@ fn version_7_keeps_the_reconciliations_and_their_guards() {
     assert_eq!(store.missing_guards().unwrap(), Vec::<String>::new());
     assert!(store.verify().unwrap().is_ok());
     drop(dir);
+}
+
+#[test]
+fn a_row_read_before_under_its_previous_id_is_not_read_again() {
+    let mut b = book();
+    let attachment = statement(&mut b);
+    // Samma rad som row(1), men med ett nytt id och det gamla som tidigare id.
+    let mut again = row(1, 10, -12_500, "Kortköp Papper AB");
+    again.post_id = post_id(40);
+    again.previous_post_ids = vec![post_id(1)];
+    let r = b
+        .store
+        .import_bank_rows(&b.human, attachment, acc(1930), &[again])
+        .unwrap();
+    assert_eq!(
+        r,
+        BankImport {
+            new: 0,
+            existing: 1
+        }
+    );
+    assert_eq!(b.store.bank_rows(false).unwrap().len(), 3);
 }

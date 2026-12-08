@@ -363,6 +363,9 @@ pub struct NewBankRow {
     pub reference: Option<String>,
     pub counterparty: Option<String>,
     pub balance: Option<Money>,
+    /// Id:n som samma rad fick av tidigare versioner av inläsningen. En rad
+    /// vars id eller tidigare id redan finns läses inte in igen.
+    pub previous_post_ids: Vec<String>,
 }
 
 /// Resultatet av en inläsning: nya rader och rader som redan fanns.

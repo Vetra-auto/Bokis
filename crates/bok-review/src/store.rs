@@ -688,6 +688,7 @@ mod tests {
             reference: Some("2026311".into()),
             counterparty: None,
             balance: None,
+            previous_post_ids: Vec::new(),
         };
         let statement = attachment.parse::<i64>().unwrap();
         backend

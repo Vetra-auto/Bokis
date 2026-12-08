@@ -287,6 +287,7 @@ fn build_row(e: Entry, s: &StatementBuilder) -> Result<(BankRow, Option<String>)
             counterparty,
             balance_ore: None,
             entry_id: String::new(),
+            previous_entry_ids: Vec::new(),
         },
         e.bank_ref,
     ))
@@ -413,6 +414,28 @@ mod tests {
         assert_eq!(ids_a, ids_b);
         assert_ne!(ids_a[0], ids_a[1]);
         assert!(ids_a.iter().all(|i| i.len() == 64));
+    }
+
+    #[test]
+    fn a_bank_that_renumbers_per_statement_gets_different_ids() {
+        // Nästa utdrag börjar om på BANK-0001 för en annan rad.
+        let a = parse_camt053(CAMT_02.as_bytes()).unwrap();
+        let next = CAMT_02
+            .replace("2026-11-01</Dt></BookgDt>", "2026-12-01</Dt></BookgDt>")
+            .replace(
+                "<Amt Ccy=\"SEK\">500.00</Amt><CdtDbtInd>",
+                "<Amt Ccy=\"SEK\">700.00</Amt><CdtDbtInd>",
+            );
+        let b = parse_camt053(next.as_bytes()).unwrap();
+        assert_ne!(a[0].rows[0].entry_id, b[0].rows[0].entry_id);
+        // Samma rad i ett överlappande utdrag behåller sitt id, och det id
+        // som tidigare versioner gav följer med.
+        assert_eq!(a[0].rows[1].entry_id, b[0].rows[1].entry_id);
+        assert_eq!(a[0].rows[0].previous_entry_ids.len(), 1);
+        assert_eq!(
+            a[0].rows[0].previous_entry_ids,
+            b[0].rows[0].previous_entry_ids
+        );
     }
 
     #[test]
