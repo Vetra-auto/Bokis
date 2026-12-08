@@ -143,6 +143,21 @@ impl AccountMap {
         self.rules.iter().position(|r| r.covers(account.value()))
     }
 
+    /// Raden vars fältpar (plus- och minuskod) innehåller koden, om någon.
+    pub fn pair_with(&self, code: &str) -> Option<usize> {
+        self.rules.iter().position(
+            |r| matches!(&r.target, Target::Pair { plus, minus } if plus == code || minus == code),
+        )
+    }
+
+    /// Fältkoderna som en rad leder till.
+    pub fn rule_codes(&self, rule: usize) -> Vec<&str> {
+        match &self.rules[rule].target {
+            Target::Single(c) => vec![c.as_str()],
+            Target::Pair { plus, minus } => vec![plus.as_str(), minus.as_str()],
+        }
+    }
+
     /// Alla fältkoder som kopplingen leder till.
     pub fn codes(&self) -> impl Iterator<Item = &str> {
         self.rules.iter().flat_map(|r| match &r.target {

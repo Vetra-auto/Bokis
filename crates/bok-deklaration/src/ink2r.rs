@@ -1,7 +1,9 @@
 //! Räkenskapsschemat INK2R ur saldobalansen.
 //!
 //! Varje konto med saldo förs till sitt fält: efter kontoplanens egen
-//! SRU-kod om den är ett INK2R-fält, annars efter kopplingen. Beloppen får
+//! SRU-kod om den är ett INK2R-fält, annars efter kopplingen. Är den egna
+//! koden ena halvan av ett par i kopplingen följer kontot paret, så att
+//! nettot avgör plus- eller minuskoden. Beloppen får
 //! fältets tecken: positiva när de följer blankettens tryckta tecken eller,
 //! för balansräkningen, när tillgångar har debetsaldo och eget kapital och
 //! skulder kreditsaldo (Skatteverket, SKV 294).
@@ -94,6 +96,24 @@ pub fn compute(
         if let Some(code) = own {
             match catalog.field(FormKind::Ink2R, code) {
                 Some(f) if code != PROFIT && code != LOSS && f.side != Side::Neither => {
+                    let mapped = map.rule_for(b.account);
+                    if mapped.is_none_or(|r| !map.rule_codes(r).contains(&code)) {
+                        warnings.push(format!(
+                            "konto {} har SRU-koden {code} i kontoplanen{}; kontoplanens kod används",
+                            b.account,
+                            match mapped {
+                                Some(r) => format!(", men kopplingen ger {}", map.rule_codes(r).join("/")),
+                                None => String::new(),
+                            }
+                        ));
+                    }
+                    // Halva av ett par: nettot för hela paret avgör plus
+                    // eller minus, som när kontot följer kopplingen. Annars
+                    // kan ett debetnetto hamna i pluskoden med fel tecken.
+                    if let Some(rule) = map.pair_with(code) {
+                        groups.entry(rule).or_default().push(b);
+                        continue;
+                    }
                     let ore = if f.side == Side::Debit {
                         b.balance.ore()
                     } else {
@@ -310,7 +330,32 @@ mod tests {
         b[1].sru = Some("7714".into());
         let r = compute(&catalog(), &AccountMap::ink2r_bas().unwrap(), &b).unwrap();
         assert_eq!(r.values["7216"].ore, b[0].balance.ore());
-        assert_eq!(r.warnings.len(), 1, "{:?}", r.warnings);
+        assert_eq!(r.warnings.len(), 2, "{:?}", r.warnings);
+        assert!(r.warnings[0].contains("kopplingen ger"), "{:?}", r.warnings);
+        assert!(r.warnings[1].contains("7714"), "{:?}", r.warnings);
+    }
+
+    #[test]
+    fn an_own_code_in_a_pair_follows_the_net() {
+        // En SIE-import satte pluskoden 7414 på ett konto som året ut har
+        // debetsaldo. Nettot avgör: minuskoden 7518, med positivt belopp.
+        let mut b = vec![crate::testdata::balance(
+            8070,
+            "Förlust vid försäljning av andelar",
+            kr(400),
+        )];
+        b[0].sru = Some("7414".into());
+        b.push(crate::testdata::balance(8010, "Utdelning", -kr(100)));
+        b.push(crate::testdata::balance(1930, "Bank", -kr(300)));
+        let r = compute(&catalog(), &AccountMap::ink2r_bas().unwrap(), &b).unwrap();
+        assert!(!r.values.contains_key("7414"), "{:?}", r.values);
+        assert_eq!(r.values["7518"].ore, kr(300));
+        assert_eq!(r.values["7518"].parts.len(), 2);
+        assert!(
+            r.warnings.iter().any(|w| w.contains("8070")),
+            "{:?}",
+            r.warnings
+        );
     }
 
     #[test]

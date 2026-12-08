@@ -609,11 +609,7 @@ fn a_payout_is_reconciled_on_both_accounts_but_once_on_each() {
             .unwrap()
             .id
     };
-    let (bank, bank_again, stripe) = (
-        id(&b, "STRIPE"),
-        id(&b, "STRIPE igen"),
-        id(&b, "Payout"),
-    );
+    let (bank, bank_again, stripe) = (id(&b, "STRIPE"), id(&b, "STRIPE igen"), id(&b, "Payout"));
 
     assert_eq!(b.store.match_candidates(stripe, 7).unwrap().len(), 1);
     let voucher = MatchTarget::Voucher(payout.voucher_id);
@@ -634,10 +630,7 @@ fn a_payout_is_reconciled_on_both_accounts_but_once_on_each() {
         .store
         .reconcile_bank_row(&b.human, bank_again, &voucher)
         .unwrap_err();
-    assert!(
-        err.to_string().contains("på konto 1930"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("på konto 1930"), "{err}");
     // Spärren i schemat gäller också ett annat verktyg.
     let raw = b.raw();
     let err = raw
@@ -658,12 +651,22 @@ fn version_7_keeps_the_reconciliations_and_their_guards() {
     let rows = b.store.bank_rows(true).unwrap();
     let posted = b.post_purchase(d(2026, 3, 9), "Papper", 12_500);
     b.store
-        .reconcile_bank_row(&b.human, rows[0].id, &MatchTarget::Voucher(posted.voucher_id))
+        .reconcile_bank_row(
+            &b.human,
+            rows[0].id,
+            &MatchTarget::Voucher(posted.voucher_id),
+        )
         .unwrap();
     b.store
-        .reconcile_bank_row(&b.human, rows[1].id, &MatchTarget::Explanation("Avgift".into()))
+        .reconcile_bank_row(
+            &b.human,
+            rows[1].id,
+            &MatchTarget::Explanation("Avgift".into()),
+        )
         .unwrap();
-    let Book { store, dir, path, .. } = b;
+    let Book {
+        store, dir, path, ..
+    } = b;
     drop(store);
     // Bygg om tabellen en gång till, som när en version 6-bokföring öppnas.
     rusqlite::Connection::open(&path)
