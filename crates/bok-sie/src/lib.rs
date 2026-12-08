@@ -244,7 +244,9 @@ fn quote(s: &str) -> String {
     out.push('"');
     for c in s.chars() {
         match c {
-            '"' => out.push_str("\\\""),
+            // Typografiska citattecken finns inte i CP437 och blir raka här,
+            // där de kan skyddas, inte i kodningen.
+            '"' | '“' | '”' | '„' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             c if c.is_control() => out.push(' '),
             c => out.push(c),
@@ -254,21 +256,57 @@ fn quote(s: &str) -> String {
     out
 }
 
+/// Teckentabellens övre halva, 0x80–0xFF (IBM PC, CP437).
+const CP437_HIGH: [char; 128] = [
+    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', //
+    'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', '₧', 'ƒ', //
+    'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '⌐', '¬', '½', '¼', '¡', '«', '»', //
+    '░', '▒', '▓', '│', '┤', '╡', '╢', '╖', '╕', '╣', '║', '╗', '╝', '╜', '╛', '┐', //
+    '└', '┴', '┬', '├', '─', '┼', '╞', '╟', '╚', '╔', '╩', '╦', '╠', '═', '╬', '╧', //
+    '╨', '╤', '╥', '╙', '╘', '╒', '╓', '╫', '╪', '┘', '┌', '█', '▄', '▌', '▐', '▀', //
+    'α', 'ß', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ', '∞', 'φ', 'ε', '∩', //
+    '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '■', '\u{00A0}',
+];
+
+/// Kodar text i CP437. Tecken som saknas i tabellen ersätts med närmaste
+/// motsvarighet när det finns en (Ø blir O, tankstreck blir bindestreck),
+/// annars med `?`. Ett tecken blir aldrig ett rakt citattecken här, eftersom
+/// det skulle avsluta en sträng; [`quote`] gör om typografiska citattecken.
 fn utf8_to_cp437(s: &str) -> Vec<u8> {
-    s.chars()
-        .map(|c| match c {
-            '\u{00E5}' => 0x86u8, // å
-            '\u{00E4}' => 0x84,   // ä
-            '\u{00F6}' => 0x94,   // ö
-            '\u{00C5}' => 0x8F,   // Å
-            '\u{00C4}' => 0x8E,   // Ä
-            '\u{00D6}' => 0x99,   // Ö
-            '\u{00E9}' => 0x82,   // é
-            '\u{00FC}' => 0x81,   // ü
-            c if c.is_ascii() => c as u8,
-            _ => b'?',
-        })
-        .collect()
+    let mut out = Vec::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_ascii() {
+            out.push(c as u8);
+        } else if let Some(i) = CP437_HIGH.iter().position(|&h| h == c) {
+            out.push(0x80 + i as u8);
+        } else {
+            let fallback: &[u8] = match c {
+                'Ø' => b"O",
+                'ø' => b"o",
+                'Õ' | 'Ó' | 'Ò' | 'Ô' => b"O",
+                'õ' => b"o",
+                'Ã' | 'Á' | 'À' | 'Â' => b"A",
+                'ã' => b"a",
+                'Í' | 'Ì' | 'Î' | 'Ï' => b"I",
+                'Ú' | 'Ù' | 'Û' => b"U",
+                'È' | 'Ê' | 'Ë' => b"E",
+                'Š' => b"S",
+                'š' => b"s",
+                'Ž' => b"Z",
+                'ž' => b"z",
+                'Ł' => b"L",
+                'ł' => b"l",
+                '–' | '—' | '‐' | '−' => b"-",
+                '‘' | '’' | '´' | '`' => b"'",
+                '“' | '”' | '„' => b"'",
+                '…' => b"...",
+                '€' => b"EUR",
+                _ => b"?",
+            };
+            out.extend_from_slice(fallback);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -310,6 +348,35 @@ mod tests {
         assert!(encoded.contains(&0x94)); // ö
         assert!(encoded.contains(&0x86)); // å (from "från")
         assert!(encoded.contains(&0x99)); // Ö
+    }
+
+    #[test]
+    fn the_whole_cp437_table_round_trips() {
+        let text: String = CP437_HIGH.iter().collect();
+        let encoded = utf8_to_cp437(&text);
+        assert_eq!(encoded, (0x80..=0xFF).collect::<Vec<u8>>());
+        assert_eq!(sie_parser::decode_cp437(&encoded), text);
+        assert_eq!(
+            utf8_to_cp437("Café Æblegård"),
+            sie_parser_bytes("Café Æblegård")
+        );
+        assert_eq!(utf8_to_cp437("Ørsted – €"), b"Orsted - EUR".to_vec());
+        assert_eq!(
+            utf8_to_cp437(&quote("Ørsted “Nord”")),
+            b"\"Orsted \\\"Nord\\\"\"".to_vec()
+        );
+    }
+
+    fn sie_parser_bytes(s: &str) -> Vec<u8> {
+        s.chars()
+            .map(|c| {
+                if c.is_ascii() {
+                    c as u8
+                } else {
+                    0x80 + CP437_HIGH.iter().position(|&h| h == c).expect("i tabellen") as u8
+                }
+            })
+            .collect()
     }
 
     #[test]
