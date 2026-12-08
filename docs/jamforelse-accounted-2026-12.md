@@ -10,7 +10,9 @@ koden. Allt annat stämde med Accounted eller är medvetna skillnader.
 
 ## Fel
 
-Fel 1–5 är rättade 2026-12-08 på grenen `accounted-fel` (28dc910, 09d266a, 8a4a8c5, 834055b).
+Alla tio är rättade 2026-12-08: fel 1–5 på grenen `accounted-fel` (28dc910, 09d266a, 8a4a8c5,
+834055b) och fel 6–10 på grenen `accounted-fel-2` (eef92b0 med schemaversion 7, 3c0dd7f, a01a295,
+487a10d, 8ecbe69).
 Under arbetet med 5 hittades ett elfte fel: Bokis egen kontroll av iXBRL-filen räknade samma element
 i två tupler som två olika värden, så en årsredovisning med fler än en företrädare klarade inte
 kontrollen. Det är också rättat.
