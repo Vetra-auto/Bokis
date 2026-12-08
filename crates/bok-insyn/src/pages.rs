@@ -1724,7 +1724,8 @@ pub(crate) fn vat(i: &Insyn, y: &FiscalYear) -> Result<String> {
     b.push_str(
         "<p class=\"ingress\">Rutorna i momsdeklarationen ur bokförda verifikationer, för hela året och \
          per månad. Momskoden i kontoplanen avgör vilken ruta ett konto hör till. Verifikationer som \
-         avräknar momsen mot redovisningskontot räknas inte med.</p>\n",
+         avräknar momsen mot redovisningskontot räknas inte med. Rutorna står i hela kronor med öret \
+         struket, som i deklarationen, och ruta 49 räknas ur dem; kontona står i kronor och öre.</p>\n",
     );
     let used: Vec<&bok_store::VatBox> = year_report
         .boxes

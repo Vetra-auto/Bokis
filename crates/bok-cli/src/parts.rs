@@ -845,6 +845,7 @@ pub fn vat_report(ctx: &Ctx, period: &str) -> Result<()> {
         crate::company_line(&store)?
     );
     println!("Bokförda verifikationer, per ruta enligt kontoplanens momskoder.");
+    println!("Rutorna i hela kronor, som i deklarationen; kontona i kronor och öre.");
     println!();
     for b in &report.boxes {
         println!(

@@ -108,7 +108,10 @@ pub fn box_title(code: &str) -> Option<&'static str> {
 pub struct VatBox {
     pub code: String,
     pub title: String,
+    /// Beloppet som deklareras: hela kronor, öret struket (mot noll).
     pub amount: Money,
+    /// Det bokförda beloppet i kronor och öre.
+    pub exact: Money,
     pub accounts: Vec<(AccountNumber, Money)>,
 }
 
@@ -118,8 +121,12 @@ pub struct VatReport {
     pub to: NaiveDate,
     /// Rutorna med belopp, i blankettens ordning. Ruta 49 ingår.
     pub boxes: Vec<VatBox>,
-    /// Ruta 49: positivt är moms att betala, negativt att få tillbaka.
+    /// Ruta 49: positivt är moms att betala, negativt att få tillbaka. Den
+    /// räknas, som i blanketten, ur rutorna i hela kronor.
     pub to_pay: Money,
+    /// Den bokförda momsen netto i kronor och öre. Skillnaden mot ruta 49 är
+    /// öresavrundningen, som bokförs (normalt på 3740) när momsen avräknas.
+    pub exact_to_pay: Money,
     /// Momskoder i kontoplanen som inte är någon ruta, med kontona.
     pub unknown_codes: Vec<(String, AccountNumber)>,
     /// Verifikationer som inte räknades med eftersom de är momsavräkningar.
@@ -127,6 +134,12 @@ pub struct VatReport {
     /// Upplysningar om rutorna: negativ vinstmarginal som blev 0, och
     /// trepartshandel som också ska med i den periodiska sammanställningen.
     pub notes: Vec<String>,
+}
+
+/// Hela kronor som deklareras: öret stryks, mot noll. Momsdeklarationen
+/// tar belopp i hela kronor utan ören, och ruta 49 räknas ur de rutorna.
+fn whole_kronor(ore: i64) -> i64 {
+    ore / 100 * 100
 }
 
 /// Belopp i kronor och öre för en upplysning, till exempel "-1 234,50".
@@ -240,7 +253,8 @@ impl Store {
             boxes.push(VatBox {
                 code: code.to_string(),
                 title: title.to_string(),
-                amount: Money::from_ore(total),
+                amount: Money::from_ore(whole_kronor(total)),
+                exact: Money::from_ore(total),
                 accounts: accounts
                     .iter()
                     .map(|(a, m)| Ok((AccountNumber::new(*a)?, Money::from_ore(*m))))
@@ -253,8 +267,25 @@ impl Store {
                 .find(|b| b.code == code)
                 .map_or(0, |b| b.amount.ore())
         };
+        let exact_of = |code: &str| -> i64 {
+            boxes
+                .iter()
+                .find(|b| b.code == code)
+                .map_or(0, |b| b.exact.ore())
+        };
         let output: i64 = OUTPUT_VAT_BOXES.iter().map(|c| amount_of(c)).sum();
         let to_pay = Money::from_ore(output - amount_of("48"));
+        let exact_output: i64 = OUTPUT_VAT_BOXES.iter().map(|c| exact_of(c)).sum();
+        let exact_to_pay = Money::from_ore(exact_output - exact_of("48"));
+        if exact_to_pay != to_pay {
+            notes.push(format!(
+                "Rutorna deklareras i hela kronor. Den bokförda momsen netto är {} kr och ruta 49 {} kr; \
+                 skillnaden, {} kr, är öresavrundning som bokförs när momsen avräknas (normalt på 3740).",
+                kronor(exact_to_pay.ore()),
+                kronor(to_pay.ore()),
+                kronor(exact_to_pay.ore() - to_pay.ore())
+            ));
+        }
         let pos = boxes
             .iter()
             .position(|b| b.code.as_str() > "49")
@@ -265,6 +296,7 @@ impl Store {
                 code: "49".into(),
                 title: box_title("49").unwrap_or_default().into(),
                 amount: to_pay,
+                exact: exact_to_pay,
                 accounts: vec![],
             },
         );
@@ -273,6 +305,7 @@ impl Store {
             to,
             boxes,
             to_pay,
+            exact_to_pay,
             unknown_codes: unknown,
             settlements: settlement_vouchers.len(),
             notes,

@@ -244,3 +244,56 @@ fn triangulation_has_no_output_vat_and_a_reminder() {
     assert_eq!(report.notes.len(), 1);
     assert!(report.notes[0].contains("periodiska sammanställningen"));
 }
+
+#[test]
+fn boxes_are_declared_in_whole_kronor_and_box_49_follows_them() {
+    let mut b = book();
+    with_vat_codes(&mut b);
+    let sale = b.proposal(
+        Series::A,
+        d(2026, 3, 5),
+        "Försäljning",
+        vec![
+            Line::debit(acc(1930), kr(625_450)),
+            Line::credit(acc(3010), kr(500_360)),
+            Line::credit(acc(2611), kr(125_090)),
+        ],
+    );
+    b.post(&sale);
+    let purchase = b.proposal(
+        Series::A,
+        d(2026, 3, 6),
+        "Inköp",
+        vec![
+            Line::debit(acc(5410), kr(80_040)),
+            Line::debit(acc(2641), kr(20_010)),
+            Line::credit(acc(1930), kr(100_050)),
+        ],
+    );
+    b.post(&purchase);
+    let report = b.store.vat_report(d(2026, 3, 1), d(2026, 3, 31)).unwrap();
+    let declared: Vec<(&str, i64, i64)> = report
+        .boxes
+        .iter()
+        .map(|x| (x.code.as_str(), x.amount.ore(), x.exact.ore()))
+        .collect();
+    assert_eq!(
+        declared,
+        vec![
+            ("05", 500_300, 500_360),
+            ("10", 125_000, 125_090),
+            ("48", 20_000, 20_010),
+            ("49", 105_000, 105_080),
+        ]
+    );
+    assert_eq!(report.to_pay, kr(105_000), "1 250 − 200 kr, inte 1 050,80");
+    assert_eq!(report.exact_to_pay, kr(105_080));
+    assert!(
+        report
+            .notes
+            .iter()
+            .any(|n| n.contains("öresavrundning") && n.contains("0,80")),
+        "{:?}",
+        report.notes
+    );
+}

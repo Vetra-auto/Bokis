@@ -191,7 +191,10 @@ Samma rad känns igen på Lunars transaktions-id, så exporter som överlappar g
 ## Moms
 
 Momsrapporten summerar bokförda rader per momskod med blankettens tecken och räknar fram ruta
-49. Verifikationer med en rad på ett konto med momskod 49 (2650) är momsavräkningar och räknas
+49. Rutorna står i hela kronor med öret struket, som de lämnas i deklarationen, och ruta 49 räknas
+ur dem; det är det beloppet Skatteverket drar. Den bokförda momsen netto, i kronor och öre, kan
+skilja sig med några kronor. Skillnaden är öresavrundning, och `bok moms` skriver ut den så att du
+bokför den när du avräknar momsen (normalt på 3740). Verifikationer med en rad på ett konto med momskod 49 (2650) är momsavräkningar och räknas
 inte med. [`momskoder-bas.txt`](momskoder-bas.txt) är granskad mot BAS 2026 och Skatteverkets
 beskrivning av fälten, se [lagkontrollen](lagkontroll.md). Stäm ändå av den mot din egen
 kontoplan.
