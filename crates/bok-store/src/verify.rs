@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
@@ -105,6 +106,7 @@ impl Store {
                 self.verify_bank()?,
                 self.verify_rules()?,
                 self.verify_timestamps()?,
+                self.verify_vat_declarations()?,
             ],
         })
     }
@@ -190,6 +192,33 @@ impl Store {
                     ));
                 }
             }
+        }
+        Ok(c)
+    }
+
+    /// Deklarerade momsperioder: bokföringen ger samma rutor som när
+    /// deklarationen lämnades. En skillnad är inget fel i bokföringen men
+    /// betyder att deklarationen behöver rättas.
+    fn verify_vat_declarations(&self) -> Result<Check> {
+        let mut c = check("Deklarerade momsperioder stämmer med bokföringen");
+        let mut periods = std::collections::BTreeSet::new();
+        for d in self.vat_declarations()? {
+            periods.insert((d.from, d.to));
+        }
+        c.checked = periods.len();
+        for (d, changes) in self.changed_vat_declarations()? {
+            c.warnings.push(format!(
+                "momsperioden {} – {} är deklarerad men bokföringen har ändrats sedan dess ({}); \
+                 lämna en rättelse till Skatteverket och registrera den med `bok moms {} --deklarerad`",
+                d.from,
+                d.to,
+                changes
+                    .iter()
+                    .map(|(code, _, _)| format!("ruta {code}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                vat_period_label(d.from, d.to)
+            ));
         }
         Ok(c)
     }
@@ -967,5 +996,23 @@ impl Store {
             }
         }
         Ok(c)
+    }
+}
+
+/// Perioden som `bok moms` skriver den: 2026-03, 2026-01:2026-03 eller 2026.
+fn vat_period_label(from: NaiveDate, to: NaiveDate) -> String {
+    use chrono::Datelike;
+    let month = |d: NaiveDate| format!("{}-{:02}", d.year(), d.month());
+    if from.month() == 1
+        && from.day() == 1
+        && to.month() == 12
+        && to.day() == 31
+        && from.year() == to.year()
+    {
+        from.year().to_string()
+    } else if month(from) == month(to) {
+        month(from)
+    } else {
+        format!("{}:{}", month(from), month(to))
     }
 }

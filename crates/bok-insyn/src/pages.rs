@@ -1882,7 +1882,7 @@ pub(crate) fn vat(i: &Insyn, y: &FiscalYear) -> Result<String> {
         for c in &codes {
             write!(b, "<th scope=\"col\" class=\"num\">Ruta {c}</th>")?;
         }
-        b.push_str("<th scope=\"col\" class=\"num\">Ruta 49</th></tr></thead>\n<tbody>\n");
+        b.push_str("<th scope=\"col\" class=\"num\">Ruta 49</th><th scope=\"col\">Deklarerad</th></tr></thead>\n<tbody>\n");
         let value = |r: &bok_store::VatReport, code: &str| {
             r.boxes
                 .iter()
@@ -1895,7 +1895,19 @@ pub(crate) fn vat(i: &Insyn, y: &FiscalYear) -> Result<String> {
             for c in &codes {
                 write!(b, "<td class=\"num\">{}</td>", amount_or_blank(value(r, c)))?;
             }
-            writeln!(b, "<td class=\"num\">{}</td></tr>", amount(r.to_pay))?;
+            let declared = match &r.declared {
+                None => String::new(),
+                Some(d) if r.changed_since_declared.is_empty() => time(&d.time).to_string(),
+                Some(d) => format!(
+                    "{} <span class=\"avvikelse\">ändrad sedan dess</span>",
+                    time(&d.time)
+                ),
+            };
+            writeln!(
+                b,
+                "<td class=\"num\">{}</td><td>{declared}</td></tr>",
+                amount(r.to_pay)
+            )?;
         }
         write!(b, "<tr class=\"summa\"><td>Helår</td>")?;
         for c in &codes {
@@ -1907,10 +1919,22 @@ pub(crate) fn vat(i: &Insyn, y: &FiscalYear) -> Result<String> {
         }
         writeln!(
             b,
-            "<td class=\"num\">{}</td></tr>",
+            "<td class=\"num\">{}</td><td></td></tr>",
             amount(year_report.to_pay)
         )?;
         b.push_str("</tbody></table></div>\n");
+        for (p, r) in &months {
+            if r.declared.is_some() && !r.changed_since_declared.is_empty() {
+                for note in r.notes.iter().filter(|n| n.contains("deklarerades")) {
+                    writeln!(
+                        b,
+                        "<p class=\"notis\">{}: {}</p>",
+                        esc(&p.label()),
+                        esc(note)
+                    )?;
+                }
+            }
+        }
     }
     Ok(i.page(
         &Frame::year(format!("Moms {}", y.label()), Tab::Vat, y, "moms.html"),

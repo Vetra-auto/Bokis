@@ -837,9 +837,20 @@ fn vat_period(spec: &str) -> Result<(chrono::NaiveDate, chrono::NaiveDate)> {
     month(spec)
 }
 
-pub fn vat_report(ctx: &Ctx, period: &str) -> Result<()> {
+pub fn vat_report(ctx: &Ctx, period: &str, declared: bool) -> Result<()> {
     let (from, to) = vat_period(period)?;
-    let store = ctx.open()?;
+    let mut store = ctx.open()?;
+    if declared {
+        let d = store.record_vat_declaration(&ctx.actor(), from, to)?;
+        let to_pay = d.boxes.get("49").copied().unwrap_or(0);
+        println!(
+            "Momsdeklarationen {from} – {to} är registrerad som lämnad (händelse {}), ruta 49 {}. \
+             Ändras bokföringen i perioden säger `bok moms` och `bok verify` till.",
+            d.seq,
+            render::amount(bok_store::bok_core::Money::from_ore(to_pay))
+        );
+        return Ok(());
+    }
     let report = store.vat_report(from, to)?;
     println!(
         "Momsrapport {from} – {to}, {}",
@@ -867,8 +878,16 @@ pub fn vat_report(ctx: &Ctx, period: &str) -> Result<()> {
     }
     if report.settlements > 0 {
         println!(
-            "{} verifikation(er) med momsavräkning (konto med momskod 49) räknades inte med.",
+            "{} verifikation(er) med momsavräkning räknades inte med.",
             report.settlements
+        );
+    }
+    if let Some(d) = &report.declared {
+        println!(
+            "Deklarerad: registrerad {} av {} (händelse {}).",
+            bok_store::display_timestamp(&d.time),
+            d.by,
+            d.seq
         );
     }
     for note in &report.notes {

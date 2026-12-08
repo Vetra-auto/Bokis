@@ -3,9 +3,9 @@
 
 mod common;
 
-use bok_store::AccountChange;
 use bok_store::bok_core::Series;
 use bok_store::bok_core::voucher::Line;
+use bok_store::{AccountChange, Actor};
 use common::*;
 
 fn with_vat_codes(b: &mut Book) {
@@ -296,4 +296,191 @@ fn boxes_are_declared_in_whole_kronor_and_box_49_follows_them() {
         "{:?}",
         report.notes
     );
+}
+
+/// Fler konton: skattekontot, en momsfordran, öresavrundningen, en
+/// tjänsteförsäljning till EU med ruta 39 och ett försäljningskonto utan kod.
+fn with_more_accounts(b: &mut Book) {
+    let change = |n: i64, name: &str, code: Option<&str>| AccountChange {
+        number: acc(n),
+        name: name.into(),
+        active: true,
+        sru: None,
+        vat_code: code.map(str::to_string),
+    };
+    b.store
+        .change_chart(
+            &b.human,
+            d(2026, 1, 1),
+            &[
+                change(1630, "Skattekonto", None),
+                change(1650, "Momsfordran", None),
+                change(3740, "Öresavrundning", None),
+                change(3044, "Tjänster till EU", Some("39")),
+                change(3011, "Försäljning utan kod", None),
+            ],
+            &b.signer,
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_settlement_against_the_tax_account_is_recognised() {
+    let mut b = book();
+    with_vat_codes(&mut b);
+    with_more_accounts(&mut b);
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 3, 5),
+        "Försäljning",
+        vec![
+            Line::debit(acc(1930), kr(125_000)),
+            Line::credit(acc(3010), kr(100_000)),
+            Line::credit(acc(2611), kr(25_000)),
+        ],
+    ));
+    // Avräkningen direkt mot skattekontot, med öresavrundning, utan 2650.
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 3, 31),
+        "Momsavräkning mars",
+        vec![
+            Line::debit(acc(2611), kr(25_000)),
+            Line::credit(acc(1630), kr(24_950)),
+            Line::credit(acc(3740), kr(50)),
+        ],
+    ));
+    let report = b.store.vat_report(d(2026, 3, 1), d(2026, 3, 31)).unwrap();
+    assert_eq!(report.settlements, 1);
+    assert_eq!(report.to_pay, kr(25_000));
+    // En försäljning som betalas från skattekontot är ingen avräkning: den har underlag.
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 4, 5),
+        "Kvittning",
+        vec![
+            Line::debit(acc(1650), kr(12_500)),
+            Line::credit(acc(3010), kr(10_000)),
+            Line::credit(acc(2611), kr(2_500)),
+        ],
+    ));
+    let april = b.store.vat_report(d(2026, 4, 1), d(2026, 4, 30)).unwrap();
+    assert_eq!(april.settlements, 0);
+    assert_eq!(april.to_pay, kr(2_500));
+}
+
+#[test]
+fn uncoded_accounts_pair_checks_and_the_ec_sales_list_are_reported() {
+    let mut b = book();
+    with_vat_codes(&mut b);
+    with_more_accounts(&mut b);
+    // Försäljning på ett konto utan momskod, och moms utan underlag.
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 3, 5),
+        "Försäljning",
+        vec![
+            Line::debit(acc(1930), kr(125_000)),
+            Line::credit(acc(3011), kr(100_000)),
+            Line::credit(acc(2611), kr(25_000)),
+        ],
+    ));
+    // Tjänst till ett annat EU-land.
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 3, 6),
+        "Konsulttjänst Tyskland",
+        vec![
+            Line::debit(acc(1930), kr(50_000)),
+            Line::credit(acc(3044), kr(50_000)),
+        ],
+    ));
+    let report = b.store.vat_report(d(2026, 3, 1), d(2026, 3, 31)).unwrap();
+    assert_eq!(report.uncoded, vec![(acc(3011), kr(-100_000))]);
+    let notes = report.notes.join("\n");
+    assert!(
+        notes.contains("3011") && notes.contains("ingen momskod"),
+        "{notes}"
+    );
+    assert!(notes.contains("Ruta 10–12 har moms"), "{notes}");
+    assert!(
+        notes.contains("ruta 39") && notes.contains("tjänsteförsäljning"),
+        "{notes}"
+    );
+
+    // Moms som är mer än 25 % av underlaget.
+    b.post(&b.proposal(
+        Series::A,
+        d(2026, 4, 5),
+        "Försäljning med för mycket moms",
+        vec![
+            Line::debit(acc(1930), kr(140_000)),
+            Line::credit(acc(3010), kr(100_000)),
+            Line::credit(acc(2611), kr(40_000)),
+        ],
+    ));
+    let april = b.store.vat_report(d(2026, 4, 1), d(2026, 4, 30)).unwrap();
+    assert!(
+        april.notes.iter().any(|n| n.contains("mer än 25 %")),
+        "{:?}",
+        april.notes
+    );
+}
+
+#[test]
+fn a_declared_period_warns_when_the_books_change() {
+    let mut b = book();
+    with_vat_codes(&mut b);
+    let sale = |amount: i64| {
+        vec![
+            Line::debit(acc(1930), kr(amount * 5 / 4)),
+            Line::credit(acc(3010), kr(amount)),
+            Line::credit(acc(2611), kr(amount / 4)),
+        ]
+    };
+    b.post(&b.proposal(Series::A, d(2026, 3, 5), "Försäljning", sale(100_000)));
+    let declared = b
+        .store
+        .record_vat_declaration(&b.human, d(2026, 3, 1), d(2026, 3, 31))
+        .unwrap();
+    assert_eq!(declared.boxes.get("49"), Some(&25_000));
+    assert!(
+        b.store
+            .record_vat_declaration(&Actor::agent("agent"), d(2026, 3, 1), d(2026, 3, 31))
+            .is_err(),
+        "agenten registrerar inga deklarationer"
+    );
+    let report = b.store.vat_report(d(2026, 3, 1), d(2026, 3, 31)).unwrap();
+    assert!(report.declared.is_some());
+    assert!(report.changed_since_declared.is_empty());
+    assert!(b.store.changed_vat_declarations().unwrap().is_empty());
+
+    // En försäljning till i mars, efter deklarationen.
+    b.post(&b.proposal(Series::A, d(2026, 3, 20), "Sen faktura", sale(20_000)));
+    let report = b.store.vat_report(d(2026, 3, 1), d(2026, 3, 31)).unwrap();
+    assert_eq!(
+        report.changed_since_declared,
+        vec![
+            ("05".to_string(), kr(100_000), kr(120_000)),
+            ("10".to_string(), kr(25_000), kr(30_000)),
+            ("49".to_string(), kr(25_000), kr(30_000)),
+        ]
+    );
+    assert!(report.notes.iter().any(|n| n.contains("rättelse")));
+    let verify = b.store.verify().unwrap();
+    assert!(verify.is_ok());
+    let warnings: Vec<&String> = verify.checks.iter().flat_map(|c| &c.warnings).collect();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("2026-03-01 – 2026-03-31")
+                && w.contains("bok moms 2026-03 --deklarerad")),
+        "{warnings:?}"
+    );
+
+    // Rättelsen registreras; då stämmer perioden igen.
+    b.store
+        .record_vat_declaration(&b.human, d(2026, 3, 1), d(2026, 3, 31))
+        .unwrap();
+    assert!(b.store.changed_vat_declarations().unwrap().is_empty());
 }

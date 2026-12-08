@@ -108,7 +108,13 @@ enum Command {
     Rule(rules_cmd::RuleCmd),
     /// Momsrapporten för en period: 2026-03, 2026-01:2026-03 eller 2026.
     #[command(visible_alias = "moms")]
-    Vat { period: String },
+    Vat {
+        period: String,
+        /// Registrerar att deklarationen för perioden är lämnad, med rutorna som rapporten
+        /// visar. Ändras bokföringen i perioden efteråt säger rapporten och `bok verify` till.
+        #[arg(long, visible_alias = "deklarerad")]
+        declared: bool,
+    },
     /// Skriver systemdokumentationen, genererad ur bokföringen, till en ny fil.
     #[command(visible_alias = "systemdokumentation")]
     SystemDoc { out: PathBuf },
@@ -587,7 +593,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Bank(cmd) => parts::bank(&ctx, cmd)?,
         Command::Case(cmd) => parts::case(&ctx, cmd)?,
         Command::Rule(cmd) => rules_cmd::rule(&ctx, cmd)?,
-        Command::Vat { period } => parts::vat_report(&ctx, &period)?,
+        Command::Vat { period, declared } => parts::vat_report(&ctx, &period, declared)?,
         Command::SystemDoc { out } => sysdoc::write(&ctx, &out)?,
         Command::ArchivePlan(cmd) => archive_plan_cmd::archive_plan(&ctx, cmd)?,
         Command::Closing(cmd) => closing::closing(&ctx, cmd)?,
@@ -1141,6 +1147,22 @@ fn approve(ctx: &Ctx, store: &mut Store, id: i64) -> Result<()> {
         "Bokförd som {} i perioden {} ({}). Kanonisk hash {}.",
         posted.reference, posted.period, posted.date, posted.canonical_hash
     );
+    for (d, changes) in store.changed_vat_declarations()? {
+        if (d.from..=d.to).contains(&posted.date) {
+            println!(
+                "Obs: momsperioden {} – {} är redan deklarerad, och {} ändrar {}. Lämna en rättelse \
+                 av momsdeklarationen och registrera den med `bok moms … --deklarerad`.",
+                d.from,
+                d.to,
+                posted.reference,
+                changes
+                    .iter()
+                    .map(|(code, _, _)| format!("ruta {code}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+    }
     // Bankraderna förslaget pekade på stäms av mot verifikationen direkt.
     // Går det inte står bokföringen fast och raden väntar på `bok bank matcha`.
     for r in store.reconcile_proposed_rows(&ctx.actor(), id)? {
