@@ -265,6 +265,11 @@ med `--falt 4.6a=…` till både fonden och skatten; förslaget påminner om det
 senast det sjätte beskattningsåret efter avsättningen (IL 30 kap. 7 §), och det gör du själv med
 en verifikation (8819 mot fondkontot).
 
+**Ingående balans som är fel.** Rätta I-verifikationen med `bok correct` som vilken verifikation
+som helst. Rättelsen hamnar i serie R men räknas fortfarande till årets ingående balans: i
+saldobalansen, huvudboken, `#IB` i SIE-filen och kontrollen mot förra årets utgående balans. Den
+får bara röra balanskonton.
+
 **Skatt.** Överskottet avrundas nedåt till helt tiotal kronor och skatten är 20,6 % av det. Är
 skatten redan bokförd föreslås bara skillnaden.
 

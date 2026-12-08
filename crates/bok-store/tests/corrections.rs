@@ -3,7 +3,8 @@
 
 mod common;
 
-use bok_store::bok_core::PeriodStatus;
+use bok_store::bok_core::voucher::Line;
+use bok_store::bok_core::{PeriodStatus, Series};
 use common::*;
 
 fn close(b: &mut Book, label: &str) {
@@ -105,4 +106,71 @@ fn a_correction_skips_closed_months_after_the_original() {
     let correction = b.approve(proposal);
     assert_eq!(correction.period, "2026-04");
     assert_eq!(correction.date, d(2026, 4, 5));
+}
+
+#[test]
+fn a_corrected_opening_balance_is_still_the_opening_balance() {
+    let mut b = book();
+    let ib = b.proposal(
+        Series::I,
+        d(2026, 1, 1),
+        "Ingående balans",
+        vec![
+            Line::debit(acc(1930), kr(1_000_000)),
+            Line::credit(acc(2081), kr(1_000_000)),
+        ],
+    );
+    let i1 = b.post(&ib);
+    b.post_purchase(d(2026, 2, 3), "Papper", 10000);
+
+    let wrong_account = b
+        .store
+        .propose_correction(
+            &b.human,
+            i1.voucher_id,
+            "fel belopp",
+            &[
+                Line::debit(acc(5410), kr(1_200_000)),
+                Line::credit(acc(2081), kr(1_200_000)),
+            ],
+        )
+        .unwrap_err();
+    assert!(
+        wrong_account.to_string().contains("5410"),
+        "{wrong_account}"
+    );
+
+    let p = b
+        .store
+        .propose_correction(
+            &b.human,
+            i1.voucher_id,
+            "fel belopp",
+            &[
+                Line::debit(acc(1930), kr(1_200_000)),
+                Line::credit(acc(2081), kr(1_200_000)),
+            ],
+        )
+        .unwrap();
+    let r1 = b.approve(p);
+    assert!(b.store.voucher(r1.voucher_id).unwrap().opening);
+
+    let tb = b.store.trial_balance(b.year.id).unwrap();
+    let bank = tb.iter().find(|r| r.account == acc(1930)).unwrap();
+    assert_eq!(
+        bank.opening,
+        kr(1_200_000),
+        "rättelsen hör till ingående balans"
+    );
+    assert_eq!(bank.debit, kr(0));
+    assert_eq!(bank.credit, kr(10000), "bara årets köp är en rörelse");
+    assert_eq!(bank.closing, kr(1_190_000));
+
+    let ledger = b.store.ledger(b.year.id, Some(acc(1930))).unwrap();
+    assert_eq!(ledger[0].opening, kr(1_200_000));
+    assert_eq!(ledger[0].entries.len(), 1);
+    assert_eq!(
+        b.store.account_balance(acc(1930), d(2026, 1, 1)).unwrap(),
+        kr(1_200_000)
+    );
 }

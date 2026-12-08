@@ -1667,7 +1667,7 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
     let mut any = false;
     for v in journal
         .iter()
-        .filter(|v| matches!(v.reference.series, Series::B | Series::I))
+        .filter(|v| v.reference.series == Series::B || v.opening)
     {
         any = true;
         writeln!(
@@ -1679,12 +1679,7 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
         )?;
     }
     if let Some(n) = next {
-        for v in i
-            .store
-            .journal(n.id)?
-            .iter()
-            .filter(|v| v.reference.series == Series::I)
-        {
+        for v in i.store.journal(n.id)?.iter().filter(|v| v.opening) {
             any = true;
             writeln!(
                 b,

@@ -201,6 +201,11 @@ impl Store {
         if !replacement.is_empty() {
             validate_lines(replacement)?;
             check_accounts(conn, replacement, date, true)?;
+            // En rättelse av ingående balans är själv ingående balans och får
+            // bara röra balanskonton.
+            if crate::reports::is_opening(conn, original_id)? {
+                validate_series_lines(Series::I, replacement)?;
+            }
         }
         let mut lines = reversal_lines(&original_lines);
         lines.extend(replacement.iter().cloned());

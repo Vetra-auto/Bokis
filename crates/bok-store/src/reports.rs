@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use bok_core::voucher::{Counterparty, VoucherError};
-use bok_core::{AccountNumber, Money, Series, VoucherRef};
+use bok_core::{AccountNumber, Money, VoucherRef};
 
 use crate::model::*;
 use crate::ops::{
@@ -26,6 +26,23 @@ fn correction_link(r: &rusqlite::Row<'_>) -> rusqlite::Result<CorrectionLink> {
         },
         reason: r.get(4)?,
     })
+}
+
+/// Verifikationerna som är ingående balans, som tabellen `ib(id)`: serie I
+/// och rättelser av dem, i flera led. En felaktig ingående balans rättas i
+/// serie R men är fortfarande ingående balans, så att den stämmer mot
+/// föregående års utgående balans.
+pub(crate) const OPENING_VOUCHERS: &str = "WITH RECURSIVE ib(id) AS (
+        SELECT id FROM verifikationer WHERE serie = 'I'
+        UNION SELECT r.rattelse_id FROM rattelser r JOIN ib ON r.original_id = ib.id
+    ) ";
+
+pub(crate) fn is_opening(conn: &Connection, id: i64) -> Result<bool> {
+    Ok(conn.query_row(
+        &format!("{OPENING_VOUCHERS} SELECT EXISTS (SELECT 1 FROM ib WHERE id = ?1)"),
+        params![id],
+        |r| r.get(0),
+    )?)
 }
 
 pub(crate) fn voucher_view(conn: &Connection, id: i64) -> Result<VoucherView> {
@@ -62,6 +79,7 @@ pub(crate) fn voucher_view(conn: &Connection, id: i64) -> Result<VoucherView> {
                     chain_hash: r.get(17)?,
                     corrected_by: Vec::new(),
                     corrects: None,
+                    opening: false,
                     attachments: Vec::new(),
                 })
             },
@@ -86,6 +104,7 @@ pub(crate) fn voucher_view(conn: &Connection, id: i64) -> Result<VoucherView> {
         )
         .optional()?;
     view.attachments = attachment_hashes(conn, id)?;
+    view.opening = is_opening(conn, id)?;
     Ok(view)
 }
 
@@ -347,7 +366,7 @@ impl Store {
             .collect()
     }
 
-    /// Huvudboken per konto: ingående balans (serie I), sedan årets poster i
+    /// Huvudboken per konto: ingående balans (serie I och rättelser av den), sedan årets poster i
     /// registreringsordning med löpande saldo, och utgående balans.
     pub fn ledger(
         &self,
@@ -357,13 +376,14 @@ impl Store {
         let conn = self.conn();
         let year = fiscal_year_by_id(conn, fiscal_year_id)?;
         let corrections = corrections_by_original(conn)?;
-        let mut stmt = conn.prepare(
-            "SELECT r.konto, v.id, v.serie, v.nummer, v.datum, v.registrerad, COALESCE(r.text, v.beskrivning),
-                    r.debet, r.kredit
+        let mut stmt = conn.prepare(&format!(
+            "{OPENING_VOUCHERS}
+             SELECT r.konto, v.id, v.serie, v.nummer, v.datum, v.registrerad, COALESCE(r.text, v.beskrivning),
+                    r.debet, r.kredit, v.id IN (SELECT id FROM ib)
              FROM rader r JOIN verifikationer v ON v.id = r.verifikation_id
              WHERE v.rakenskapsar_id = ?1 AND (?2 IS NULL OR r.konto = ?2)
-             ORDER BY r.konto, v.id, r.radnr",
-        )?;
+             ORDER BY r.konto, v.id, r.radnr"
+        ))?;
         let rows = stmt.query_map(params![fiscal_year_id, account.map(i64::from)], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
@@ -375,12 +395,23 @@ impl Store {
                 r.get::<_, String>(6)?,
                 Money::from_ore(r.get(7)?),
                 Money::from_ore(r.get(8)?),
+                r.get::<_, bool>(9)?,
             ))
         })?;
         let mut accounts: Vec<LedgerAccount> = Vec::new();
         for row in rows {
-            let (konto, voucher_id, series, number, date, registered_at, text, debit, credit) =
-                row?;
+            let (
+                konto,
+                voucher_id,
+                series,
+                number,
+                date,
+                registered_at,
+                text,
+                debit,
+                credit,
+                opening,
+            ) = row?;
             let acc = AccountNumber::new(konto)?;
             if accounts.last().is_none_or(|a| a.account != acc) {
                 accounts.push(LedgerAccount {
@@ -392,9 +423,9 @@ impl Store {
                 });
             }
             let current = accounts.last_mut().expect("kontot lades till ovan");
-            if series == Series::I {
-                // Ingående balans står före årets poster även om serie I
-                // bokfördes senare.
+            if opening {
+                // Ingående balans står före årets poster även om serie I, eller
+                // en rättelse av den, bokfördes senare.
                 current.opening = current
                     .opening
                     .checked_add(debit - credit)
@@ -432,15 +463,16 @@ impl Store {
     pub fn trial_balance(&self, fiscal_year_id: i64) -> Result<Vec<TrialBalanceRow>> {
         let conn = self.conn();
         let year = fiscal_year_by_id(conn, fiscal_year_id)?;
-        let mut stmt = conn.prepare(
-            "SELECT r.konto,
-                    SUM(CASE WHEN v.serie = 'I' THEN r.debet - r.kredit ELSE 0 END),
-                    SUM(CASE WHEN v.serie <> 'I' THEN r.debet ELSE 0 END),
-                    SUM(CASE WHEN v.serie <> 'I' THEN r.kredit ELSE 0 END)
+        let mut stmt = conn.prepare(&format!(
+            "{OPENING_VOUCHERS}
+             SELECT r.konto,
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN r.debet - r.kredit ELSE 0 END),
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN 0 ELSE r.debet END),
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN 0 ELSE r.kredit END)
              FROM rader r JOIN verifikationer v ON v.id = r.verifikation_id
              WHERE v.rakenskapsar_id = ?1
-             GROUP BY r.konto ORDER BY r.konto",
-        )?;
+             GROUP BY r.konto ORDER BY r.konto"
+        ))?;
         let rows = stmt.query_map(params![fiscal_year_id], |r| {
             Ok((
                 r.get::<_, i64>(0)?,

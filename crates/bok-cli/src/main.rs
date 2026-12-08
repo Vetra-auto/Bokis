@@ -1314,8 +1314,9 @@ fn sie_bytes(store: &Store, y: &FiscalYear) -> Result<Vec<u8>> {
         .collect();
     let mut vouchers = Vec::new();
     for v in store.journal(y.id)? {
-        // Ingående balans skrivs som #IB, inte som verifikationer.
-        if v.reference.series == Series::I {
+        // Ingående balans, med rättelser av den, skrivs som #IB, inte som
+        // verifikationer.
+        if v.opening {
             continue;
         }
         let mut description = v.description.clone();

@@ -270,6 +270,9 @@ pub struct VoucherView {
     pub corrected_by: Vec<CorrectionLink>,
     /// Originalet, om den här verifikationen är en rättelse.
     pub corrects: Option<CorrectionLink>,
+    /// Ingående balans: serie I, eller en rättelse av en sådan (i flera led).
+    /// Den räknas till årets ingående balans och inte till årets rörelser.
+    pub opening: bool,
     /// SHA-256 för underlagen som länkades vid bokföringen.
     pub attachments: Vec<String>,
 }

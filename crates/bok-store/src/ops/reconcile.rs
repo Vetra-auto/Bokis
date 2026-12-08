@@ -16,16 +16,20 @@ use crate::{Result, Store, StoreError};
 
 impl Store {
     /// Kontots bokförda saldo vid utgången av `at`, inom räkenskapsåret som
-    /// omfattar dagen: ingående balans (serie I) plus alla rader daterade
+    /// omfattar dagen: ingående balans (serie I och rättelser av den) plus alla rader daterade
     /// till och med `at`.
     pub fn account_balance(&self, account: AccountNumber, at: NaiveDate) -> Result<Money> {
         let year = self
             .fiscal_year_for_date(at)?
             .ok_or_else(|| StoreError::Invalid(format!("inget räkenskapsår omfattar {at}")))?;
         let net: i64 = self.conn().query_row(
-            "SELECT COALESCE(SUM(r.debet - r.kredit), 0)
-             FROM rader r JOIN verifikationer v ON v.id = r.verifikation_id
-             WHERE v.rakenskapsar_id = ?1 AND r.konto = ?2 AND (v.serie = 'I' OR v.datum <= ?3)",
+            &format!(
+                "{} SELECT COALESCE(SUM(r.debet - r.kredit), 0)
+                 FROM rader r JOIN verifikationer v ON v.id = r.verifikation_id
+                 WHERE v.rakenskapsar_id = ?1 AND r.konto = ?2
+                   AND (v.id IN (SELECT id FROM ib) OR v.datum <= ?3)",
+                crate::reports::OPENING_VOUCHERS
+            ),
             params![year.id, i64::from(account), at.to_string()],
             |r| r.get(0),
         )?;

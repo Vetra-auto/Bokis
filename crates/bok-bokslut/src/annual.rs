@@ -12,7 +12,6 @@ use bok_arsredovisning::{
 };
 use bok_deklaration::catalog::Catalog;
 use bok_deklaration::{AccountBalance, AccountMap};
-use bok_store::bok_core::Series;
 use bok_store::{FiscalYear, Store};
 
 use crate::{ClosingError, Result};
@@ -59,12 +58,12 @@ pub fn text(store: &Store, year: &FiscalYear) -> Result<ReportText> {
 }
 
 /// Årets verifikationer som rör eget kapital (2080–2099), utom ingående
-/// balanser (serie I), med alla sina rader: kredit positivt.
+/// balanser (serie I och rättelser av den), med alla sina rader: kredit positivt.
 fn equity_entries(store: &Store, year: &FiscalYear) -> Result<Vec<EquityEntry>> {
     Ok(store
         .journal(year.id)?
         .into_iter()
-        .filter(|v| v.reference.series != Series::I)
+        .filter(|v| !v.opening)
         .filter(|v| {
             v.lines
                 .iter()
