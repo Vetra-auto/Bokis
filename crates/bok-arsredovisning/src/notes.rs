@@ -9,6 +9,9 @@
 //! - Anläggningstillgångar (ÅRL 5 kap. 8 §, K2 punkt 18.10): anskaffnings-
 //!   värden och avskrivningar per post (se [`crate::asset_posts`]) ur
 //!   inventarieregistret; ett konto utan post står för sig.
+//! - Finansiella anläggningstillgångar (ÅRL 5 kap. 8 §) ur kontona 1300–1399,
+//!   som inte finns i inventarieregistret: till exempel en hyresdeposition.
+//!   Årets debet är tillkommande, årets kredit avgående.
 //! - Ställda säkerheter (5 kap. 14 §), eventualförpliktelser (5 kap. 15 §)
 //!   och väsentliga händelser efter räkenskapsårets slut (5 kap. 22 §) när
 //!   texterna anger dem, och egna noter.
@@ -44,6 +47,61 @@ pub enum NoteBody {
     Assets(Vec<AssetNote>),
     /// Medelantalet anställda, som text med decimalkomma.
     Employees(String),
+    /// Finansiella anläggningstillgångar per konto.
+    Financial(Vec<FinancialNote>),
+}
+
+/// Ett kontos rörelser under året, i öre, ur bokföringen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinancialMovement {
+    /// Kontot.
+    pub account: AccountNumber,
+    /// Kontots namn.
+    pub name: String,
+    /// Saldot vid årets början.
+    pub opening_ore: i64,
+    /// Årets debet.
+    pub debit_ore: i64,
+    /// Årets kredit.
+    pub credit_ore: i64,
+}
+
+/// En finansiell anläggningstillgång i noten, i hela kronor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinancialNote {
+    /// Kontot.
+    pub account: AccountNumber,
+    /// Kontots namn.
+    pub name: String,
+    /// Ingående anskaffningsvärden.
+    pub opening: i64,
+    /// Tillkommande tillgångar.
+    pub additions: i64,
+    /// Avgående tillgångar.
+    pub disposals: i64,
+}
+
+impl FinancialNote {
+    /// Utgående anskaffningsvärden, tillika redovisat värde.
+    pub fn closing(&self) -> i64 {
+        self.opening + self.additions - self.disposals
+    }
+}
+
+/// Kontona i 1300–1399 som har ett saldo eller rörelser under året.
+pub fn financial_notes(movements: &[FinancialMovement]) -> Vec<FinancialNote> {
+    movements
+        .iter()
+        .filter(|m| (1300..=1399).contains(&i64::from(m.account)))
+        .filter(|m| m.opening_ore != 0 || m.debit_ore != 0 || m.credit_ore != 0)
+        .map(|m| FinancialNote {
+            account: m.account,
+            name: m.name.clone(),
+            opening: round_kr(m.opening_ore),
+            additions: round_kr(m.debit_ore),
+            disposals: round_kr(m.credit_ore),
+        })
+        .collect()
 }
 
 /// Anskaffningsvärden och avskrivningar för en post, i hela kronor.
@@ -267,6 +325,7 @@ pub fn build(
     start: NaiveDate,
     end: NaiveDate,
     names: &BTreeMap<AccountNumber, String>,
+    financial: &[FinancialMovement],
 ) -> (Vec<Note>, Option<u32>) {
     let mut notes = Vec::new();
     let mut push = |title: &str, body: NoteBody| {
@@ -305,6 +364,13 @@ pub fn build(
             NoteBody::Assets(asset_rows),
         ))
     };
+    let financial_rows = financial_notes(financial);
+    if !financial_rows.is_empty() {
+        push(
+            "Finansiella anläggningstillgångar",
+            NoteBody::Financial(financial_rows),
+        );
+    }
     for (title, value) in [
         ("Ställda säkerheter", &text.pledged),
         ("Eventualförpliktelser", &text.contingent),

@@ -41,6 +41,9 @@ pub struct ReportInput {
     /// Årets verifikationer som rör eget kapital (2080–2099), utom ingående
     /// balanser, för förändringarna i eget kapital per slag.
     pub equity_entries: Vec<EquityEntry>,
+    /// Rörelserna på kontona för finansiella anläggningstillgångar
+    /// (1300–1399), för noten.
+    pub financial_assets: Vec<notes::FinancialMovement>,
 }
 
 /// En kontroll av årsredovisningen.
@@ -89,6 +92,10 @@ pub struct AnnualReport {
     pub asset_note: Option<u32>,
     /// Kontrollerna.
     pub checks: Vec<Check>,
+    /// Vad som återstår i bokföringen innan årsredovisningen skrivs under:
+    /// öppna perioder, obeslutade förslag, obokförd skatt. Fylls i av den som
+    /// har bokföringen; de visas bland upplysningarna.
+    pub readiness: Vec<String>,
 }
 
 fn check(name: &str, problem: Option<String>) -> Check {
@@ -143,6 +150,7 @@ impl AnnualReport {
             current.start,
             current.end,
             &input.account_names,
+            &input.financial_assets,
         );
         let mut report = AnnualReport {
             input,
@@ -153,6 +161,7 @@ impl AnnualReport {
             notes,
             asset_note,
             checks: Vec::new(),
+            readiness: Vec::new(),
         };
         report.checks = report.run_checks();
         report
@@ -247,7 +256,9 @@ impl AnnualReport {
                         .filter(|r| r.is_tangible())
                         .map(|r| r.book_value())
                         .sum(),
-                    notes::NoteBody::Text(_) | notes::NoteBody::Employees(_) => 0,
+                    notes::NoteBody::Text(_)
+                    | notes::NoteBody::Employees(_)
+                    | notes::NoteBody::Financial(_) => 0,
                 })
                 .unwrap_or(0);
             let br = y.assets_kr[1];
@@ -266,6 +277,47 @@ impl AnnualReport {
                     .then(|| format!("från {then} kr till {now} kr utan kommentar (K2 punkt 5.5)")),
             ));
         }
+        let signing = &self.input.text.signing;
+        let early: Vec<String> = signing
+            .signers
+            .iter()
+            .filter_map(|s| {
+                let d = signing.date_of(s)?;
+                (d <= y.end).then(|| format!("{} {d}", s.name))
+            })
+            .collect();
+        out.push(check(
+            "Underskrifterna är daterade efter räkenskapsårets slut",
+            (!early.is_empty()).then(|| {
+                format!(
+                    "året slutar {}, men {} är daterad då eller tidigare",
+                    y.end,
+                    early.join(", ")
+                )
+            }),
+        ));
+        if let Some(a) = &self.input.text.adoption {
+            let signed = signing.completed_on();
+            out.push(check(
+                "Årsstämman hålls efter underskrifterna",
+                match signed {
+                    Some(d) if a.meeting < d => {
+                        Some(format!("stämman {} är före underskrifterna {d}", a.meeting))
+                    }
+                    _ if a.meeting <= y.end => Some(format!(
+                        "stämman {} är inte efter räkenskapsårets slut {}",
+                        a.meeting, y.end
+                    )),
+                    _ => None,
+                },
+            ));
+            out.push(check(
+                "Fastställelseintyget är daterat på eller efter stämman",
+                a.date
+                    .filter(|d| *d < a.meeting)
+                    .map(|d| format!("intyget är daterat {d}, stämman hölls {}", a.meeting)),
+            ));
+        }
         out.push(check(
             "Motiverat yttrande när utdelning föreslås",
             (self.dividend_kr > 0 && self.input.text.dividend_statement.is_none())
@@ -277,7 +329,20 @@ impl AnnualReport {
     /// Upplysningar från kontokopplingen som granskaren bör se, men som inte
     /// stoppar årsredovisningen.
     pub fn warnings(&self) -> Vec<String> {
-        let mut out = self.current().warnings.clone();
+        let mut out = self.readiness.clone();
+        out.extend(self.current().warnings.iter().cloned());
+        let y = self.current();
+        let share_capital = y.equity_kr[0];
+        let equity = y.total_equity_kr();
+        if share_capital > 0 && equity * 2 < share_capital {
+            out.push(format!(
+                "Eget kapital, {} kr, är mindre än hälften av aktiekapitalet, {} kr. Styrelsen ska då \
+                 genast upprätta en kontrollbalansräkning och låta revisorn granska den \
+                 (ABL 25 kap. 13 §). Vissa justeringar får göras i den (25 kap. 14 §).",
+                crate::amounts::kr_text(equity),
+                crate::amounts::kr_text(share_capital)
+            ));
+        }
         let other: i64 = self
             .equity_changes
             .iter()
@@ -455,6 +520,127 @@ mod tests {
             html.contains(
                 "Årsstämman beslöt att godkänna styrelsens förslag till vinstdisposition."
             )
+        );
+    }
+}
+
+#[cfg(test)]
+mod checks_and_notes {
+    use super::*;
+    use crate::testdata::{d, input};
+
+    fn problem(r: &AnnualReport, name: &str) -> Option<String> {
+        r.checks
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("ingen kontroll {name}"))
+            .problem
+            .clone()
+    }
+
+    fn certifier() -> crate::text::Signer {
+        crate::text::Signer {
+            name: "Kim Exempel".into(),
+            role: "Styrelseledamot".into(),
+            given_name: None,
+            family_name: None,
+            date: None,
+        }
+    }
+
+    #[test]
+    fn signatures_meeting_and_certificate_come_in_order_after_the_year() {
+        let mut i = input();
+        i.text.signing.date = Some(d(2026, 12, 31));
+        let r = AnnualReport::build(i.clone());
+        assert!(problem(&r, "Underskrifterna är daterade efter räkenskapsårets slut").is_some());
+        assert!(!r.is_ok());
+
+        i.text.signing.date = Some(d(2027, 3, 10));
+        i.text.adoption = Some(crate::text::Adoption {
+            meeting: d(2027, 3, 1),
+            decision: None,
+            certifier: certifier(),
+            date: Some(d(2027, 2, 1)),
+        });
+        let r = AnnualReport::build(i.clone());
+        assert!(problem(&r, "Underskrifterna är daterade efter räkenskapsårets slut").is_none());
+        let meeting = problem(&r, "Årsstämman hålls efter underskrifterna").unwrap();
+        assert!(meeting.contains("2027-03-01"), "{meeting}");
+        assert!(problem(&r, "Fastställelseintyget är daterat på eller efter stämman").is_some());
+
+        i.text.adoption = Some(crate::text::Adoption {
+            meeting: d(2027, 5, 20),
+            decision: None,
+            certifier: certifier(),
+            date: Some(d(2027, 5, 20)),
+        });
+        let r = AnnualReport::build(i);
+        assert!(r.is_ok(), "{:?}", r.checks);
+    }
+
+    #[test]
+    fn equity_below_half_the_share_capital_asks_for_a_control_balance_sheet() {
+        let ok = AnnualReport::build(input());
+        assert!(
+            !ok.warnings()
+                .iter()
+                .any(|w| w.contains("kontrollbalansräkning"))
+        );
+        let mut r = AnnualReport::build(input());
+        // Ett års förlust som äter upp mer än halva aktiekapitalet.
+        let y = &mut r.input.years[0];
+        y.equity_kr = vec![25_000, 0, 0, 0, 0, 0, 0, -15_000];
+        let warnings = r.warnings();
+        let w = warnings
+            .iter()
+            .find(|w| w.contains("kontrollbalansräkning"))
+            .expect("varning");
+        assert!(
+            w.contains("10\u{a0}000 kr") && w.contains("25\u{a0}000 kr"),
+            "{w}"
+        );
+    }
+
+    #[test]
+    fn a_deposit_outside_the_register_gets_its_own_note() {
+        let mut i = input();
+        i.financial_assets = vec![
+            notes::FinancialMovement {
+                account: crate::testdata::acc(1380),
+                name: "Andra långfristiga fordringar".into(),
+                opening_ore: 0,
+                debit_ore: 1_500_000,
+                credit_ore: 0,
+            },
+            notes::FinancialMovement {
+                account: crate::testdata::acc(1930),
+                name: "Företagskonto".into(),
+                opening_ore: 0,
+                debit_ore: 100,
+                credit_ore: 0,
+            },
+        ];
+        let r = AnnualReport::build(i);
+        let note = r
+            .notes
+            .iter()
+            .find(|n| n.title == "Finansiella anläggningstillgångar")
+            .expect("noten");
+        let notes::NoteBody::Financial(rows) = &note.body else {
+            panic!("fel slags not");
+        };
+        assert_eq!(rows.len(), 1, "bara 1300–1399");
+        assert_eq!(rows[0].closing(), 15_000);
+        let html = crate::html::page(&r);
+        assert!(
+            html.contains("Andra långfristiga fordringar (1380)"),
+            "{html}"
+        );
+        assert!(
+            r.is_ok(),
+            "noten rör inte inventariekontrollen: {:?}",
+            r.checks
         );
     }
 }

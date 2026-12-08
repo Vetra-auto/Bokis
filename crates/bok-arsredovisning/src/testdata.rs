@@ -101,5 +101,6 @@ pub(crate) fn input() -> ReportInput {
         equity_entries: vec![crate::equity_changes::EquityEntry {
             lines: vec![(1930, -2_500_000), (2081, 2_500_000)],
         }],
+        financial_assets: Vec::new(),
     }
 }

@@ -888,6 +888,33 @@ fn notes(r: &AnnualReport, t: Tagger, out: &mut String) {
                     t.count(count, "se-gen-base:MedelantaletAnstallda", &p0)
                 );
             }
+            NoteBody::Financial(rows) => {
+                for f in rows {
+                    let _ = writeln!(
+                        out,
+                        "<h4>{} ({})</h4>\n<table><tr><th>Belopp i kr</th><th class=\"b\">{}</th></tr>",
+                        esc(&f.name),
+                        f.account,
+                        r.current().end
+                    );
+                    for (class, title, v) in [
+                        ("", "Ingående anskaffningsvärden", f.opening),
+                        ("", "Tillkommande tillgångar", f.additions),
+                        ("", "Avgående tillgångar", -f.disposals),
+                        ("summa", "Utgående anskaffningsvärden", f.closing()),
+                        ("total", "Utgående redovisat värde", f.closing()),
+                    ] {
+                        let _ = writeln!(
+                            out,
+                            "{}<td>{}</td><td class=\"b\">{}</td></tr>",
+                            tr_open(class),
+                            title,
+                            t.amount(v, None)
+                        );
+                    }
+                    out.push_str("</table>\n");
+                }
+            }
             NoteBody::Assets(rows) => {
                 for a in rows {
                     let accounts: Vec<String> =

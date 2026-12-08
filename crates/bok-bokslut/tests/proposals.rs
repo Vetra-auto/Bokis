@@ -631,3 +631,55 @@ fn the_declaration_reminds_of_pension_tax_last_years_deficit_and_fund_income() {
         decl.warnings
     );
 }
+
+#[test]
+fn the_annual_report_says_what_is_left_before_signing() {
+    let mut b = book();
+    surplus_of_100_000(&mut b);
+    let year = b.year.clone();
+    let notes = bok_bokslut::annual::readiness(&b.store, &year).unwrap();
+    let text = notes.join("\n");
+    assert!(
+        !text.contains("Räkenskapsåret slutar"),
+        "året har slutat: {text}"
+    );
+    assert!(text.contains("inte stängda"), "{text}");
+    assert!(text.contains("ingen skatt är bokförd"), "{text}");
+
+    let outcome = tax::propose_tax(
+        &mut b.store,
+        &b.human,
+        &year,
+        vec![],
+        acc(8910),
+        acc(2512),
+        Provenance::default(),
+    )
+    .unwrap();
+    let id = outcome.proposed.unwrap().id;
+    let text = bok_bokslut::annual::readiness(&b.store, &year)
+        .unwrap()
+        .join("\n");
+    assert!(text.contains("väntar på beslut"), "{text}");
+    b.approve(id);
+    let text = bok_bokslut::annual::readiness(&b.store, &year)
+        .unwrap()
+        .join("\n");
+    assert!(
+        !text.contains("skatt") && !text.contains("väntar"),
+        "{text}"
+    );
+
+    // Nästa år har inte slutat enligt klockan (2027-01-15).
+    let next = b
+        .store
+        .fiscal_years()
+        .unwrap()
+        .into_iter()
+        .find(|y| y.start == d(2027, 1, 1))
+        .unwrap();
+    let text = bok_bokslut::annual::readiness(&b.store, &next)
+        .unwrap()
+        .join("\n");
+    assert!(text.contains("Räkenskapsåret slutar 2027-12-31"), "{text}");
+}
