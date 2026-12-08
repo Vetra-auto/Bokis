@@ -33,7 +33,8 @@ use chrono::NaiveDate;
 use clap::{Args, Parser, Subcommand};
 
 use bok_sie::{
-    Sie4Account, Sie4Company, Sie4Export, Sie4Voucher, Sie4VoucherLine, Sie4VoucherRecord,
+    Sie4Account, Sie4Company, Sie4Export, Sie4PreviousYear, Sie4Voucher, Sie4VoucherLine,
+    Sie4VoucherRecord,
 };
 use bok_store::bok_core::canonical::sha256_hex;
 use bok_store::bok_core::security::SecurityLevel;
@@ -210,11 +211,18 @@ enum Command {
         #[arg(long)]
         account: Option<AccountNumber>,
     },
-    /// Saldobalans för ett räkenskapsår.
+    /// Saldobalans för ett räkenskapsår, eller för dagarna --fran–--till i
+    /// ett år. Utgående saldo är då balansen vid slutet av --till.
     #[command(visible_alias = "saldobalans")]
     TrialBalance {
         #[arg(long)]
         year: Option<String>,
+        /// Första dagen (standard: årets första dag).
+        #[arg(long, visible_alias = "fran")]
+        from: Option<String>,
+        /// Sista dagen (standard: årets sista dag).
+        #[arg(long, visible_alias = "till")]
+        to: Option<String>,
     },
     /// Visar en verifikation med signatur och hashar.
     #[command(visible_alias = "visa")]
@@ -657,16 +665,29 @@ fn run(cli: Cli) -> Result<ExitCode> {
             println!();
             render::ledger(&y, &store.ledger(y.id, account)?);
         }
-        Command::TrialBalance { year } => {
+        Command::TrialBalance { year, from, to } => {
             let store = ctx.open()?;
-            let y = resolve_year(&store, year.as_deref())?;
+            let from = from.as_deref().map(input::parse_date).transpose()?;
+            let to = to.as_deref().map(input::parse_date).transpose()?;
+            let y = match (year.as_deref(), to.or(from)) {
+                (None, Some(d)) => resolve_year(&store, Some(&d.to_string()))?,
+                (arg, _) => resolve_year(&store, arg)?,
+            };
+            let (from, to) = (from.unwrap_or(y.start), to.unwrap_or(y.end));
             println!("Saldobalans {} – {}", y.label(), company_line(&store)?);
-            println!(
-                "Bara bokförda verifikationer i räkenskapsåret {} – {}.",
-                y.start, y.end
-            );
+            if (from, to) == (y.start, y.end) {
+                println!(
+                    "Bara bokförda verifikationer i räkenskapsåret {} – {}.",
+                    y.start, y.end
+                );
+            } else {
+                println!(
+                    "Bara bokförda verifikationer, {from} – {to}. Ingående är saldot vid början av \
+                     {from}, utgående vid slutet av {to}."
+                );
+            }
             println!();
-            render::trial_balance(&store.trial_balance(y.id)?);
+            render::trial_balance(&store.trial_balance_between(y.id, from, to)?);
         }
         Command::Show { voucher, year } => {
             let store = ctx.open()?;
@@ -1373,6 +1394,31 @@ fn sie_bytes(store: &Store, y: &FiscalYear) -> Result<Vec<u8>> {
             sign: Some(v.key_name.clone()),
         });
     }
+    // Föregående räkenskapsår: det som slutar dagen före årets början.
+    let previous = match store
+        .fiscal_years()?
+        .into_iter()
+        .find(|p| p.end.succ_opt() == Some(y.start))
+    {
+        Some(p) => {
+            let rows = store.trial_balance(p.id)?;
+            Some(Sie4PreviousYear {
+                start: sie_date(p.start),
+                end: sie_date(p.end),
+                opening: rows
+                    .iter()
+                    .filter(|r| !r.opening.is_zero())
+                    .map(|r| (r.account.value(), r.opening.ore()))
+                    .collect(),
+                closing: rows
+                    .iter()
+                    .filter(|r| !r.closing.is_zero())
+                    .map(|r| (r.account.value(), r.closing.ore()))
+                    .collect(),
+            })
+        }
+        None => None,
+    };
     let export = Sie4Export {
         company: Sie4Company {
             name: company.name,
@@ -1394,6 +1440,7 @@ fn sie_bytes(store: &Store, y: &FiscalYear) -> Result<Vec<u8>> {
             .collect(),
         opening_balances,
         vouchers,
+        previous,
     };
     Ok(bok_sie::export_year(&export))
 }

@@ -461,26 +461,55 @@ impl Store {
     /// Saldobalans för ett räkenskapsår: bara bokförda rader i årets
     /// verifikationer. Förslag finns inte i `rader` alls.
     pub fn trial_balance(&self, fiscal_year_id: i64) -> Result<Vec<TrialBalanceRow>> {
+        let year = fiscal_year_by_id(self.conn(), fiscal_year_id)?;
+        self.trial_balance_between(fiscal_year_id, year.start, year.end)
+    }
+
+    /// Saldobalans för dagarna `from`–`to` i ett räkenskapsår. Ingående
+    /// saldo är årets ingående balans och det som bokförts i året före
+    /// `from`; utgående saldo är saldot vid slutet av `to`. Konton utan
+    /// saldo och rörelser fram till `to` tas inte med.
+    pub fn trial_balance_between(
+        &self,
+        fiscal_year_id: i64,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<TrialBalanceRow>> {
         let conn = self.conn();
         let year = fiscal_year_by_id(conn, fiscal_year_id)?;
+        if from > to || from < year.start || to > year.end {
+            return Err(StoreError::Invalid(format!(
+                "{from}–{to} ligger inte inom räkenskapsåret {} ({} – {})",
+                year.label(),
+                year.start,
+                year.end
+            )));
+        }
         let mut stmt = conn.prepare(&format!(
             "{OPENING_VOUCHERS}
              SELECT r.konto,
-                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN r.debet - r.kredit ELSE 0 END),
-                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN 0 ELSE r.debet END),
-                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) THEN 0 ELSE r.kredit END)
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) OR v.datum < ?2
+                             THEN r.debet - r.kredit ELSE 0 END),
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) OR v.datum < ?2 OR v.datum > ?3
+                             THEN 0 ELSE r.debet END),
+                    SUM(CASE WHEN v.id IN (SELECT id FROM ib) OR v.datum < ?2 OR v.datum > ?3
+                             THEN 0 ELSE r.kredit END)
              FROM rader r JOIN verifikationer v ON v.id = r.verifikation_id
              WHERE v.rakenskapsar_id = ?1
+               AND (v.id IN (SELECT id FROM ib) OR v.datum <= ?3)
              GROUP BY r.konto ORDER BY r.konto"
         ))?;
-        let rows = stmt.query_map(params![fiscal_year_id], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-            ))
-        })?;
+        let rows = stmt.query_map(
+            params![fiscal_year_id, from.to_string(), to.to_string()],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        )?;
         let mut out = Vec::new();
         for row in rows {
             let (konto, opening, debit, credit) = row?;

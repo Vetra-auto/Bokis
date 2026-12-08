@@ -64,6 +64,22 @@ pub struct Sie4Export {
     pub opening_balances: Vec<(u16, i64)>,
     /// Årets verifikationer utom ingående balans.
     pub vouchers: Vec<Sie4VoucherRecord>,
+    /// Föregående räkenskapsår, när det finns i bokföringen: `#RAR -1` och
+    /// dess `#IB -1`, `#UB -1` och `#RES -1`.
+    pub previous: Option<Sie4PreviousYear>,
+}
+
+/// Föregående räkenskapsår i en SIE 4-fil.
+pub struct Sie4PreviousYear {
+    /// Första dagen, `YYYYMMDD`.
+    pub start: String,
+    /// Sista dagen, `YYYYMMDD`.
+    pub end: String,
+    /// Ingående balans per konto i öre.
+    pub opening: Vec<(u16, i64)>,
+    /// Utgående saldo per konto i öre: `#UB -1` för balanskonton och
+    /// `#RES -1` för resultatkonton.
+    pub closing: Vec<(u16, i64)>,
 }
 
 impl Sie4Writer {
@@ -96,6 +112,20 @@ impl Sie4Writer {
         ));
     }
 
+    /// `#RAR -1` för föregående räkenskapsår.
+    pub fn write_previous_year(&mut self, start: &str, end: &str) {
+        self.write_line(&format!("#RAR -1 {start} {end}"));
+    }
+
+    /// En saldopost för ett år: `#IB`, `#UB` eller `#RES` med årsnummer
+    /// (0 för det aktuella året, -1 för det föregående).
+    pub fn write_balance(&mut self, tag: &str, year: i32, account_number: u16, amount_ore: i64) {
+        self.write_line(&format!(
+            "#{tag} {year} {account_number} {}",
+            format_sie_amount(amount_ore)
+        ));
+    }
+
     pub fn write_accounts(&mut self, accounts: &[Sie4Account]) {
         for acc in accounts {
             self.write_line(&format!("#KONTO {} {}", acc.number, quote(&acc.name)));
@@ -106,27 +136,15 @@ impl Sie4Writer {
     }
 
     pub fn write_opening_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!(
-            "#IB 0 {} {}",
-            account_number,
-            format_sie_amount(amount_ore)
-        ));
+        self.write_balance("IB", 0, account_number, amount_ore);
     }
 
     pub fn write_closing_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!(
-            "#UB 0 {} {}",
-            account_number,
-            format_sie_amount(amount_ore)
-        ));
+        self.write_balance("UB", 0, account_number, amount_ore);
     }
 
     pub fn write_result_balance(&mut self, account_number: u16, amount_ore: i64) {
-        self.write_line(&format!(
-            "#RES 0 {} {}",
-            account_number,
-            format_sie_amount(amount_ore)
-        ));
+        self.write_balance("RES", 0, account_number, amount_ore);
     }
 
     pub fn write_vouchers(&mut self, vouchers: &[Sie4Voucher]) {
@@ -201,6 +219,9 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
         &e.program_version,
         &e.generated,
     );
+    if let Some(p) = &e.previous {
+        w.write_previous_year(&p.start, &p.end);
+    }
     w.write_accounts(&e.accounts);
     let is_balance = |account: u16| account < 3000;
     for &a in accounts.iter().filter(|a| is_balance(**a)) {
@@ -213,6 +234,15 @@ pub fn export_year(e: &Sie4Export) -> Vec<u8> {
     for &a in accounts.iter().filter(|a| !is_balance(**a)) {
         let res = opening.get(&a).copied().unwrap_or(0) + movement.get(&a).copied().unwrap_or(0);
         w.write_result_balance(a, res);
+    }
+    if let Some(p) = &e.previous {
+        for &(a, ore) in p.opening.iter().filter(|(a, _)| is_balance(*a)) {
+            w.write_balance("IB", -1, a, ore);
+        }
+        for &(a, ore) in &p.closing {
+            let tag = if is_balance(a) { "UB" } else { "RES" };
+            w.write_balance(tag, -1, a, ore);
+        }
     }
     for record in &e.vouchers {
         w.write_voucher(
@@ -474,7 +504,33 @@ mod tests {
                     sign: Some("henrik".into()),
                 },
             ],
+            previous: None,
         }
+    }
+
+    #[test]
+    fn the_previous_year_is_written_with_minus_one() {
+        let mut e = sample_year();
+        e.previous = Some(Sie4PreviousYear {
+            start: "20250101".into(),
+            end: "20251231".into(),
+            opening: vec![(1930, 0), (2081, 0)],
+            closing: vec![(1930, 2_500_000), (2081, -2_500_000), (3010, -10_050)],
+        });
+        let text = String::from_utf8_lossy(&export_year(&e)).replace("\r\n", "\n");
+        assert!(
+            text.contains("#RAR 0 20260101 20261231\n#RAR -1 20250101 20251231\n"),
+            "{text}"
+        );
+        assert!(text.contains("#IB -1 1930 0\n"), "{text}");
+        assert!(text.contains("#UB -1 1930 25000\n"));
+        assert!(text.contains("#UB -1 2081 -25000\n"));
+        assert!(text.contains("#RES -1 3010 -100.50\n"));
+        assert!(!text.contains("#UB -1 3010"));
+        // Det aktuella året skrivs som förut.
+        assert!(text.contains("#IB 0 1930 25000\n"));
+        let without = String::from_utf8_lossy(&export_year(&sample_year())).replace("\r\n", "\n");
+        assert!(!without.contains("-1 "), "{without}");
     }
 
     #[test]

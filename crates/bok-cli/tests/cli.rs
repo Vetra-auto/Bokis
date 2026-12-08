@@ -191,6 +191,22 @@ fn the_whole_flow_through_the_command_line() {
         tb.contains("6570 Bankkostnader") && tb.contains("80,00"),
         "{tb}"
     );
+    // Balansen före A1, och bara den dagen.
+    let before = env.ok(&["saldobalans", "--till", "2026-03-14"]);
+    assert!(
+        before.contains("utgående vid slutet av 2026-03-14") && !before.contains("5410"),
+        "{before}"
+    );
+    let day = env.ok(&[
+        "saldobalans",
+        "--fran",
+        "2026-03-15",
+        "--till",
+        "2026-03-15",
+    ]);
+    assert!(day.contains("5410"), "{day}");
+    let err = env.fails(&["saldobalans", "--year", "2026", "--till", "2027-01-05"]);
+    assert!(err.contains("inte inom räkenskapsåret"), "{err}");
     let shown = env.ok(&["show", "A1"]);
     assert!(
         shown.contains("Signerad av testare") && shown.contains("Kanonisk hash"),
