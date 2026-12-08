@@ -3,10 +3,12 @@
 //!
 //! Vid försäljning och utrangering skrivs inventariet av till och med
 //! månaden före avgången. Verifikationen tar då bort anskaffningsvärdet och
-//! de ackumulerade avskrivningarna, bokför årets avskrivning fram till
-//! avgången och för skillnaden mellan pris och bokfört värde till vinst
-//! eller förlust (i BAS 3973 och 7973). Moms på försäljningen räknas aldrig
-//! fram här; den anges från fakturan.
+//! de ackumulerade avskrivningarna, bokför det som återstår av årets
+//! avskrivning fram till avgången och för skillnaden mellan pris och bokfört
+//! värde till vinst eller förlust (i BAS 3973 och 7973). Är årets
+//! avskrivning redan bokförd, till exempel för helår, räknas den av; var den
+//! större än planen fram till avgången återförs skillnaden. Moms på
+//! försäljningen räknas aldrig fram här; den anges från fakturan.
 //!
 //! En felregistrering stryker inventariet ur registret, som om det aldrig
 //! hade funnits, och ger ingen verifikation.
@@ -87,8 +89,11 @@ pub struct DisposalAccounts {
 pub struct DisposalVoucher {
     /// Raderna, i balans.
     pub lines: Vec<Line>,
-    /// Årets avskrivning fram till avgången.
+    /// Årets avskrivning fram till avgången enligt plan.
     pub depreciation_this_year: Money,
+    /// Den del av årets avskrivning som bokförs i verifikationen; negativ när
+    /// mer redan var bokfört och skillnaden återförs.
+    pub depreciation_booked_now: Money,
     /// Ackumulerade avskrivningar vid avgången.
     pub accumulated: Money,
     /// Bokfört värde vid avgången.
@@ -107,12 +112,15 @@ fn sub(a: Money, b: Money) -> Result<Money, AssetError> {
 
 /// Raderna för en försäljning eller utrangering i räkenskapsåret som börjar
 /// `year_start`. Avskrivningar för tidigare år antas vara bokförda enligt
-/// plan. `vat` är den utgående momsen enligt fakturan (noll vid utrangering).
-/// En felregistrering ger `Ok(None)`.
+/// plan. `booked_this_year` är den avskrivning på inventariet som redan är
+/// bokförd i året (se [`crate::year_end::booked_depreciation`]). `vat` är den
+/// utgående momsen enligt fakturan (noll vid utrangering). En
+/// felregistrering ger `Ok(None)`.
 pub fn disposal_voucher(
     asset: &NewAsset,
     disposal: &Disposal,
     year_start: NaiveDate,
+    booked_this_year: Money,
     vat: Money,
     accounts: &DisposalAccounts,
 ) -> Result<Option<DisposalVoucher>, AssetError> {
@@ -134,26 +142,35 @@ pub fn disposal_voucher(
     let this_year = sub(accumulated, prior)?;
     let book_value = sub(asset.cost, accumulated)?;
     let result = sub(price, book_value)?;
+    // Det som återstår att bokföra av årets avskrivning; negativt när mer
+    // redan är bokfört än planen ger fram till avgången.
+    let remaining = sub(this_year, booked_this_year)?;
+    let on_accumulated = add(prior, booked_this_year)?;
 
     let a = &asset.accounts;
     let what = &asset.description;
     let mut lines = Vec::new();
-    if !this_year.is_zero() {
-        let last = disposal
-            .date
-            .with_day(1)
-            .and_then(|d| d.pred_opt())
-            .map(|d| d.format("%Y-%m").to_string())
-            .unwrap_or_default();
+    let last = disposal
+        .date
+        .with_day(1)
+        .and_then(|d| d.pred_opt())
+        .map(|d| d.format("%Y-%m").to_string())
+        .unwrap_or_default();
+    if remaining.is_negative() {
         lines.push(
-            Line::debit(a.expense, this_year)
+            Line::credit(a.expense, -remaining)
+                .with_text(format!("Återförd avskrivning efter {last}: {what}")),
+        );
+    } else if !remaining.is_zero() {
+        lines.push(
+            Line::debit(a.expense, remaining)
                 .with_text(format!("Avskrivning t.o.m. {last}: {what}")),
         );
     }
-    if !prior.is_zero() {
+    if !on_accumulated.is_zero() {
         lines.push(
-            Line::debit(a.accumulated, prior)
-                .with_text(format!("Tidigare års avskrivningar: {what}")),
+            Line::debit(a.accumulated, on_accumulated)
+                .with_text(format!("Bokförda avskrivningar: {what}")),
         );
     }
     lines.push(Line::credit(a.asset, asset.cost).with_text(format!("Anskaffningsvärde: {what}")));
@@ -178,6 +195,7 @@ pub fn disposal_voucher(
     Ok(Some(DisposalVoucher {
         lines,
         depreciation_this_year: this_year,
+        depreciation_booked_now: remaining,
         accumulated,
         book_value,
         result,
@@ -215,9 +233,16 @@ mod tests {
             kind: DisposalKind::Sold { price: kr(30_000) },
             note: None,
         };
-        let v = disposal_voucher(&laptop(), &disposal, d(2027, 1, 1), kr(7_500), &accounts())
-            .unwrap()
-            .unwrap();
+        let v = disposal_voucher(
+            &laptop(),
+            &disposal,
+            d(2027, 1, 1),
+            Money::ZERO,
+            kr(7_500),
+            &accounts(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(v.depreciation_this_year, kr(2_000));
         assert_eq!(v.accumulated, kr(10_000));
         assert_eq!(v.book_value, kr(26_000));
@@ -241,6 +266,7 @@ mod tests {
             &disposal,
             d(2026, 1, 1),
             Money::ZERO,
+            Money::ZERO,
             &accounts(),
         )
         .unwrap()
@@ -251,6 +277,56 @@ mod tests {
         assert_eq!(balance(&v.lines), 0);
         assert!(v.lines.iter().all(|l| l.account != acc(1930)));
         assert!(v.lines.iter().all(|l| l.account != acc(1229)));
+    }
+
+    #[test]
+    fn depreciation_already_booked_for_the_year_is_reversed_down_to_the_plan() {
+        // Helårets avskrivning 2026 (maj–december, 8 000) bokfördes innan
+        // utrangeringen 3 september registrerades. Planen fram till
+        // avgången är 4 000, så 4 000 återförs och 1229 töms.
+        let disposal = Disposal {
+            date: d(2026, 9, 3),
+            kind: DisposalKind::Scrapped,
+            note: None,
+        };
+        let v = disposal_voucher(
+            &laptop(),
+            &disposal,
+            d(2026, 1, 1),
+            kr(8_000),
+            Money::ZERO,
+            &accounts(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(v.depreciation_this_year, kr(4_000));
+        assert_eq!(v.depreciation_booked_now, kr(-4_000));
+        assert_eq!(v.result, kr(-32_000));
+        assert_eq!(balance(&v.lines), 0);
+        let on = |account: i64| -> i64 {
+            v.lines
+                .iter()
+                .filter(|l| l.account == acc(account))
+                .map(|l| l.debit.ore() - l.credit.ore())
+                .sum()
+        };
+        assert_eq!(on(1229), kr(8_000).ore(), "allt bokfört på 1229 tas bort");
+        assert_eq!(on(7832), -kr(4_000).ore(), "året bär 4 000, inte 12 000");
+
+        // Bokfört t.o.m. juni (2 000 enligt en tidigare körning): juli–
+        // augusti återstår.
+        let v = disposal_voucher(
+            &laptop(),
+            &disposal,
+            d(2026, 1, 1),
+            kr(2_000),
+            Money::ZERO,
+            &accounts(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(v.depreciation_booked_now, kr(2_000));
+        assert_eq!(balance(&v.lines), 0);
     }
 
     #[test]
@@ -266,6 +342,7 @@ mod tests {
                 &laptop(),
                 &disposal,
                 d(2026, 1, 1),
+                Money::ZERO,
                 Money::ZERO,
                 &accounts()
             ),
@@ -285,6 +362,7 @@ mod tests {
                 &laptop(),
                 &disposal,
                 d(2026, 1, 1),
+                Money::ZERO,
                 Money::ZERO,
                 &accounts()
             )

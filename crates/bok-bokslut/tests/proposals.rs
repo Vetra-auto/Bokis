@@ -254,6 +254,53 @@ fn selling_an_asset() {
 }
 
 #[test]
+fn selling_after_the_years_depreciation_is_booked_does_not_book_it_again() {
+    let mut b = book();
+    let id = b.laptop();
+    let year = b.year;
+    let (p, _) =
+        depreciation::propose_depreciation(&mut b.store, &b.human, &year, Provenance::default())
+            .unwrap();
+    b.approve(p.id);
+    assert_eq!(b.balance(7832), kr(8_000));
+    // Försäljningen 20 november registreras först efter årets avskrivning.
+    let sold = Disposal {
+        date: d(2026, 11, 20),
+        kind: DisposalKind::Sold { price: kr(30_000) },
+        note: None,
+    };
+    let accounts = DisposalAccounts {
+        payment: acc(1930),
+        output_vat: acc(2611),
+        gain: acc(3973),
+        loss: acc(7973),
+    };
+    let (proposed, voucher) = disposal::dispose(
+        &mut b.store,
+        &b.human,
+        id,
+        &sold,
+        kr(7_500),
+        &accounts,
+        Provenance::default(),
+    )
+    .unwrap()
+    .unwrap();
+    // Planen fram till avgången är maj–oktober, 6 000; 8 000 var bokfört.
+    assert_eq!(voucher.depreciation_booked_now, kr(-2_000));
+    assert!(proposed.notes.iter().any(|n| n.contains("redan bokförd")));
+    b.approve(proposed.id);
+    assert_eq!(b.balance(1220), Money::ZERO);
+    assert_eq!(b.balance(1229), Money::ZERO, "inget saldo kvar på 1229");
+    assert_eq!(
+        b.balance(7832),
+        kr(6_000),
+        "året bär planen fram till avgången"
+    );
+    assert_eq!(b.balance(3973).ore() + b.balance(7973).ore(), 0);
+}
+
+#[test]
 fn accrual_with_reversal_next_year() {
     let mut b = book();
     b.post(

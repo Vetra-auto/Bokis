@@ -30,4 +30,7 @@ pub use asset::{Asset, AssetAccounts, AssetError, NewAsset};
 pub use disposal::{Disposal, DisposalAccounts, DisposalKind, DisposalVoucher, disposal_voucher};
 pub use plan::Plan;
 pub use threshold::{DirectExpense, direct_expense, half_price_base_amount, price_base_amount};
-pub use year_end::{DepreciationRow, depreciation_lines, register_balances, year_depreciation};
+pub use year_end::{
+    DepreciationRow, booked_depreciation, depreciation_lines, depreciation_text, register_balances,
+    year_depreciation,
+};

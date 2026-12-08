@@ -3,7 +3,7 @@
 
 use bok_core::Money;
 use bok_inventarier::disposal::disposal_voucher;
-use bok_inventarier::{Disposal, DisposalAccounts, DisposalVoucher};
+use bok_inventarier::{Disposal, DisposalAccounts, DisposalVoucher, booked_depreciation};
 use bok_store::{Actor, Provenance, Store};
 
 use crate::proposal::{Proposed, propose};
@@ -30,7 +30,17 @@ pub fn dispose(
     let year = store.fiscal_year_for_date(disposal.date)?.ok_or_else(|| {
         ClosingError::Invalid(format!("inget räkenskapsår omfattar {}", disposal.date))
     })?;
-    let voucher = disposal_voucher(&asset.details, disposal, year.start, vat, accounts)?;
+    // Årets avskrivning på inventariet som redan är bokförd, till exempel
+    // helårets, räknas av så att den inte bokförs två gånger.
+    let ledger = store.ledger(year.id, Some(asset.details.accounts.accumulated))?;
+    let booked = booked_depreciation(
+        asset_id,
+        ledger
+            .iter()
+            .flat_map(|a| &a.entries)
+            .map(|e| (e.text.as_str(), e.debit, e.credit)),
+    );
+    let voucher = disposal_voucher(&asset.details, disposal, year.start, booked, vat, accounts)?;
     let proposed = match voucher {
         None => None,
         Some(v) => {
@@ -50,10 +60,16 @@ pub fn dispose(
                 v.lines.clone(),
                 provenance,
             )?;
-            let notes = vec![format!(
+            let mut notes = vec![format!(
                 "Tidigare års avskrivningar antas bokförda enligt plan; bokfört värde vid avgången {}.",
                 v.book_value
             )];
+            if !booked.is_zero() {
+                notes.push(format!(
+                    "Av årets avskrivning var {booked} redan bokförd; verifikationen bokför {} till.",
+                    v.depreciation_booked_now
+                ));
+            }
             Some((Proposed { id, notes }, v))
         }
     };

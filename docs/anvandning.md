@@ -254,7 +254,8 @@ Prisbasbeloppen finns i `crates/bok-inventarier/data/prisbasbelopp.txt` och läg
 Registret kan bara växa: ett inventarium som registrerats fel stryks med en avgång av typen
 `felregistrering` och registreras på nytt. Vid försäljning och utrangering skrivs inventariet av till
 och med månaden före avgången, och förslaget bokför vinsten eller förlusten (3973 eller 7973).
-Momsen på en försäljning anges från fakturan med `--vat`; Bokis räknar aldrig fram den.
+Är årets avskrivning redan bokförd när avgången registreras, till exempel för helår, räknas den av,
+och det som bokförts efter avgångsmånaden återförs. Momsen på en försäljning anges från fakturan med `--vat`; Bokis räknar aldrig fram den.
 
 **Periodisering.** Andelen räknas per dag. En utgift eller inkomst under 7 000 kr per faktura eller
 avtal behöver inte periodiseras enligt K2 (5 000 kr för räkenskapsår som började före 2026);

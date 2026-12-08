@@ -75,12 +75,36 @@ pub fn year_depreciation(
         .collect()
 }
 
+/// Hur en rad i årets avskrivningar börjar. Raden känns igen på den, också
+/// i en rättelse, som behåller radernas text.
+pub fn depreciation_text(asset_id: i64) -> String {
+    format!("Avskrivning inventarie {asset_id}: ")
+}
+
+/// Avskrivningen på ett inventarium som redan är bokförd, ur posterna på
+/// kontot för ackumulerade avskrivningar: kredit minus debet på rader som
+/// [`depreciation_lines`] skrev. En rättelse räknas av, eftersom den byter
+/// sida och behåller texten. Posterna ges som (text, debet, kredit).
+pub fn booked_depreciation<'a>(
+    asset_id: i64,
+    entries: impl IntoIterator<Item = (&'a str, Money, Money)>,
+) -> Money {
+    let prefix = depreciation_text(asset_id);
+    Money::from_ore(
+        entries
+            .into_iter()
+            .filter(|(text, _, _)| text.starts_with(&prefix))
+            .map(|(_, debit, credit)| credit.ore() - debit.ore())
+            .sum(),
+    )
+}
+
 /// Verifikationsraderna för årets avskrivningar: debet kostnad och kredit
 /// ackumulerade avskrivningar, ett par per inventarium.
 pub fn depreciation_lines(rows: &[DepreciationRow]) -> Vec<Line> {
     rows.iter()
         .flat_map(|r| {
-            let text = format!("Avskrivning inventarie {}: {}", r.asset_id, r.description);
+            let text = format!("{}{}", depreciation_text(r.asset_id), r.description);
             [
                 Line::debit(r.expense, r.amount).with_text(text.clone()),
                 Line::credit(r.accumulated_account, r.amount).with_text(text),
