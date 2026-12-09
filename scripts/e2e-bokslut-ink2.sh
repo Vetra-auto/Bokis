@@ -139,6 +139,10 @@ echo "-- en faktura under 7 000 kr periodiseras inte utan --anda:"
 "$BOK" bokslut periodisera --year 2026 --kind forutbetald-kostnad --account 5420 --amount 6000 \
     --from 2026-12-01 --to 2027-05-31 --text "Licens" 2>&1 | tail -1 || true
 
+echo "-- överavskrivningar: åtta hela månader ger 30-regeln 7 200 kr på datorn, planen har redan 8 000:"
+"$BOK" bokslut overavskrivningar --year 2026
+"$BOK" bokslut overavskrivningar --year 2026 --belopp 1 2>&1 | tail -1 || true
+
 echo "== 6. Periodiseringsfond, bolagsskatt och årets resultat"
 # Taket först, före skatten: 25 % av överskottet, på kontot "Periodiseringsfond 2026".
 "$BOK" bokslut periodiseringsfond --year 2026 --belopp 999999 2>&1 | tail -1 || true

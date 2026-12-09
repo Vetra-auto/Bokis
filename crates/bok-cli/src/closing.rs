@@ -1,5 +1,5 @@
 //! `bok bokslut`: förslag om årets resultat, ingående balans, årets
-//! avskrivningar, periodiseringar, periodiseringsfond och bolagsskatt.
+//! avskrivningar, periodiseringar, överavskrivningar, periodiseringsfond och bolagsskatt.
 //! Förslagen granskas och bokförs som alla andra, med `bok godkann` och
 //! nyckeln. Avskrivningar, periodiseringar, periodiseringsfond och skatt
 //! hanteras i [`crate::year_end_cmd`].
@@ -41,6 +41,9 @@ pub enum ClosingCmd {
         #[arg(long)]
         year: Option<String>,
     },
+    /// Föreslår överavskrivningar på maskiner och inventarier enligt 30- eller 20-regeln (serie B).
+    #[command(visible_alias = "overavskrivningar")]
+    Excess(crate::year_end_cmd::ExcessArgs),
     /// Föreslår en periodisering av en förutbetald eller upplupen kostnad eller intäkt (serie B).
     #[command(visible_alias = "periodisera")]
     Accrual(crate::year_end_cmd::AccrualArgs),
@@ -81,6 +84,7 @@ pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
         ClosingCmd::Accrual(args) => return crate::year_end_cmd::accrual(ctx, args),
         ClosingCmd::Tax(args) => return crate::year_end_cmd::tax(ctx, args),
         ClosingCmd::Reserve(args) => return crate::year_end_cmd::reserve(ctx, args),
+        ClosingCmd::Excess(args) => return crate::year_end_cmd::excess(ctx, args),
         other => other,
     };
     let mut store = ctx.open()?;
@@ -138,7 +142,8 @@ pub fn closing(ctx: &Ctx, cmd: ClosingCmd) -> Result<()> {
         ClosingCmd::Depreciation { .. }
         | ClosingCmd::Accrual(_)
         | ClosingCmd::Tax(_)
-        | ClosingCmd::Reserve(_) => {
+        | ClosingCmd::Reserve(_)
+        | ClosingCmd::Excess(_) => {
             unreachable!("hanteras ovan")
         }
     };

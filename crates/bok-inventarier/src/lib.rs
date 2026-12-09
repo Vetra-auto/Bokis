@@ -15,10 +15,12 @@
 //! - [`plan`] – avskrivningsplanen – ackumulerat belopp, bokfört värde, årets del.
 //! - [`disposal`] – försäljning, utrangering och felregistrering.
 //! - [`year_end`] – årets avskrivningar för hela registret som verifikationsrader.
+//! - [`excess`] – överavskrivningar: 30- och 20-regeln (IL 18 kap.).
 //! - [`threshold`] – halva prisbasbeloppet och treårsregeln för direktavdrag.
 
 pub mod asset;
 pub mod disposal;
+pub mod excess;
 pub mod plan;
 pub mod threshold;
 pub mod year_end;
@@ -28,6 +30,7 @@ mod testdata;
 
 pub use asset::{Asset, AssetAccounts, AssetError, NewAsset};
 pub use disposal::{Disposal, DisposalAccounts, DisposalKind, DisposalVoucher, disposal_voucher};
+pub use excess::{ExcessLimit, TaxYear, excess_limit, full_months};
 pub use plan::Plan;
 pub use threshold::{DirectExpense, direct_expense, half_price_base_amount, price_base_amount};
 pub use year_end::{

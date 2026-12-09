@@ -161,6 +161,7 @@ bok arkivplan visa
 
 # Bokslut: förslag som du granskar och bokför med nyckeln som alla andra (se Bokslut nedan)
 bok bokslut avskrivningar --year 2026     # serie B: årets avskrivningar ur inventarieregistret
+bok bokslut overavskrivningar --year 2026 # serie B: 30- eller 20-regeln, frivilligt
 bok bokslut periodiseringsfond --year 2026   # serie B: högst 25 % av överskottet, före skatten
 bok bokslut skatt --year 2026             # serie B: bolagsskatten ur deklarationens överskott
 bok bokslut resultat --year 2026          # serie B: årets resultat från 8999 till 2099 (--equity-account 2019 för EF)
@@ -251,7 +252,8 @@ Skatteverket.
 Bokslutsposterna blir förslag i serie B, daterade räkenskapsårets sista dag, som du granskar och
 bokför med `bok godkann` som alla andra. Bokis räknar beloppen; ingenting bokförs utan din
 signatur, och samma förslag läggs inte två gånger. Ordningen nedan är den naturliga: avskrivningar
-och periodiseringar först, sedan periodiseringsfonden, skatten och sist årets resultat.
+och periodiseringar först, sedan överavskrivningarna, periodiseringsfonden, skatten och sist årets
+resultat.
 
 ```bash
 # Inventarieregistret. Anskaffningen bokförs som vanligt (till exempel 1220), sedan registreras den.
@@ -263,6 +265,10 @@ bok inventarie avyttra 2 --date 2026-05-12 --kind felregistrering --note "Dras a
 
 # Årets avskrivningar enligt plan (debet 7832, kredit 1229 per inventarium)
 bok bokslut avskrivningar --year 2026
+
+# Överavskrivningar på maskiner och inventarier (debet 8853, kredit 2153). Utan --belopp föreslås
+# det största som 30- eller 20-regeln tillåter; --belopp är årets förändring, negativ för återföring.
+bok bokslut overavskrivningar --year 2026   # --belopp 5000 för mindre
 
 # Periodisering: förutbetald-kostnad, upplupen-kostnad, forutbetald-intakt eller upplupen-intakt.
 # --aterfor lägger också återföringen på nästa års första dag.
@@ -290,8 +296,24 @@ ingående balansen finns på 2099; vid en förlust föreslås ingen utdelning.
 **Påminnelser i deklarationen.** `bok deklaration ink2` och insynens deklarationssida påminner om särskild
 löneskatt när kontona 7410–7469 har pensionskostnader (INK2 1.4), om förra årets underskott
 (4.14a) och om schablonintäkten när det fanns periodiseringsfonder vid årets ingång (4.6a). Ange
-värdena med `--falt` så tystnar påminnelserna. Överavskrivningar (30- och 20-procentsregeln) görs
-inte; de är frivilliga.
+värdena med `--falt` så tystnar påminnelserna.
+
+**Överavskrivningar.** Skattemässigt får maskiner och inventarier skrivas av snabbare än planen, om
+bokslutet visar samma avskrivning (räkenskapsenlig avskrivning, IL 18 kap. 13–17 §§). Skillnaden
+bokförs som en bokslutsdisposition på 8853 mot 2153 och hamnar i INK2R 3.23 och 2.30. Det
+skattemässiga värdet vid årets slut får inte bli lägre än det lägsta av två värden:
+
+- **30-regeln:** värdet vid årets ingång plus årets anskaffningar som finns kvar, minus ersättningen
+  för sålda inventarier, och av det högst 30 % avdrag.
+- **20-regeln:** anskaffningsvärdet för inventarierna som finns kvar, minus 20 % per år sedan
+  anskaffningen.
+
+Är räkenskapsåret kortare eller längre än tolv månader jämkas avdraget (13 § sista stycket). Bokis
+räknar bara hela månader och jämkar också 20-regeln, så avdraget blir aldrig större än lagen medger.
+Ett år från 27 april till 31 december räknas som åtta månader. Underlaget är inventarieregistret,
+bara inventarier på 1200–1299, och årets avskrivningar enligt plan ska vara bokförda först. När
+överavskrivningarna är större än det tillåtna föreslås en återföring. Överavskrivningar är
+frivilliga: med en kort plan, som tre år på en dator, tillåter reglerna ofta ingenting.
 
 **Inventarier.** Avskrivningen är linjär enligt plan: lika mycket varje månad från den månad
 inventariet tas i bruk (`--from 2026-06` om det inte är anskaffningsmånaden), som K2 tillåter.

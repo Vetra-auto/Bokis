@@ -1,4 +1,4 @@
-//! `bok bokslut avskrivningar|periodisera|periodiseringsfond|skatt`: bokslutsposterna som
+//! `bok bokslut avskrivningar|periodisera|overavskrivningar|periodiseringsfond|skatt`: bokslutsposterna som
 //! förslag i serie B, räknade av `bok-bokslut`.
 
 use anyhow::{Context, Result, anyhow};
@@ -79,6 +79,93 @@ pub struct ReserveArgs {
     /// Fondkontot [standard: kontot som heter "Periodiseringsfond <år>"].
     #[arg(long, visible_alias = "fondkonto")]
     fund_account: Option<AccountNumber>,
+}
+
+#[derive(Args)]
+pub struct ExcessArgs {
+    /// Räkenskapsåret [standard: året som omfattar i dag].
+    #[arg(long)]
+    year: Option<String>,
+    /// Årets förändring, negativ för en återföring [standard: den största tillåtna].
+    #[arg(long, visible_alias = "belopp", allow_hyphen_values = true)]
+    amount: Option<String>,
+    /// Kostnadskontot (bokslutsdispositionen).
+    #[arg(long, default_value = "8853")]
+    expense_account: AccountNumber,
+    /// Kontot för ackumulerade överavskrivningar.
+    #[arg(long, visible_alias = "reservkonto", default_value = "2153")]
+    reserve_account: AccountNumber,
+}
+
+pub fn excess(ctx: &Ctx, a: ExcessArgs) -> Result<()> {
+    let mut store = ctx.open()?;
+    let y = resolve_year(&store, a.year.as_deref())?;
+    let amount = a
+        .amount
+        .as_deref()
+        .map(|s| Money::parse(s).with_context(|| format!("{s} är inget belopp")))
+        .transpose()?;
+    let outcome = bok_bokslut::excess::propose_excess(
+        &mut store,
+        &ctx.actor(),
+        &y,
+        amount,
+        a.expense_account,
+        a.reserve_account,
+        Provenance::default(),
+    )?;
+    let l = &outcome.limit;
+    println!(
+        "Maskiner och inventarier {} ({} hela månader):",
+        y.label(),
+        l.months
+    );
+    println!(
+        "  värde vid årets ingång        {:>14}",
+        render::amount(l.opening_value)
+    );
+    println!(
+        "  anskaffat under året          {:>14}",
+        render::amount(l.additions)
+    );
+    println!(
+        "  ersättning för sålda          {:>14}",
+        render::amount(l.proceeds)
+    );
+    println!(
+        "  lägsta värde, 30-regeln       {:>14}",
+        render::amount(l.floor_main)
+    );
+    println!(
+        "  lägsta värde, 20-regeln       {:>14}",
+        render::amount(l.floor_complement)
+    );
+    println!(
+        "  bokfört värde enligt plan     {:>14}",
+        render::amount(l.plan_value)
+    );
+    println!(
+        "Högst {} ackumulerat vid årets slut ({}); vid ingången {}, alltså högst {} i år.",
+        render::amount(l.max_accumulated),
+        l.rule(),
+        render::amount(outcome.opening),
+        render::amount(outcome.max_change)
+    );
+    println!(
+        "Årets förändring {} på {}. Redan bokfört i år: {}.",
+        render::amount(outcome.change),
+        a.reserve_account,
+        render::amount(outcome.booked)
+    );
+    match outcome.proposed {
+        None if outcome.change.is_zero() => println!("Inga överavskrivningar i år; inget förslag."),
+        None => println!("Överavskrivningarna är redan bokförda; inget förslag."),
+        Some(p) => {
+            println!();
+            show_proposal(&store, &p)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn depreciation(ctx: &Ctx, year: Option<&str>) -> Result<()> {

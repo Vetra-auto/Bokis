@@ -32,7 +32,7 @@ kontrollen. Det är också rättat.
 
 ## Luckor
 
-Alla luckor utom överavskrivningarna är byggda i december 2026 (grenen `accounted-luckor`, se
+Alla luckor är byggda i december 2026 (grenarna `accounted-luckor` och `overavskrivningar`, se
 `docs/anvandning.md`). Listan står kvar med vad som gjordes.
 
 **Moms**
@@ -48,7 +48,7 @@ Alla luckor utom överavskrivningarna är byggda i december 2026 (grenen `accoun
 - ~~Bokslutsstegen har ingen ordning eller färdigkontroll.~~ Skatt, fond och resultat väntar på
   obeslutade förslag; ingående balans kräver att det gamla året är stängt.
 - ~~Ingen påminnelse om INK2 1.4, 4.14a eller 4.6a.~~ Påminnelser i deklarationen.
-- Inga överavskrivningar (30-/20-regeln), vilket är frivilligt. **Inte byggt.**
+- ~~Inga överavskrivningar (30-/20-regeln), vilket är frivilligt.~~ `bok bokslut overavskrivningar`.
 
 **Årsredovisning**
 - ~~Ingen varning för kontrollbalansräkning.~~ Upplysning när eget kapital är under halva aktiekapitalet.

@@ -7,7 +7,7 @@
 use chrono::{NaiveDate, TimeZone, Utc};
 
 use bok_bokslut::accrual::{Accrual, AccrualKind};
-use bok_bokslut::{depreciation, disposal, reserve, tax};
+use bok_bokslut::{depreciation, disposal, excess, reserve, tax};
 use bok_core::signature::SoftwareSigner;
 use bok_core::voucher::Line;
 use bok_core::{AccountNumber, Money, Series};
@@ -80,6 +80,10 @@ fn book_with(years: &[(NaiveDate, NaiveDate)]) -> Book {
         (2125, "Periodiseringsfond 2025"),
         (2126, "Periodiseringsfond 2026"),
         (2136, "Periodiseringsfond 2026 – nr 2"),
+        (
+            2153,
+            "Ackumulerade överavskrivningar på maskiner respektive inventarier",
+        ),
         (2512, "Beräknad inkomstskatt"),
         (2611, "Utgående moms på försäljning inom Sverige, 25 %"),
         (2990, "Övriga upplupna kostnader och förutbetalda intäkter"),
@@ -90,6 +94,10 @@ fn book_with(years: &[(NaiveDate, NaiveDate)]) -> Book {
         (7832, "Avskrivningar på inventarier och verktyg"),
         (7973, "Förlust vid avyttring av maskiner och inventarier"),
         (8811, "Avsättning till periodiseringsfond"),
+        (
+            8853,
+            "Förändring av överavskrivningar, maskiner respektive inventarier",
+        ),
         (8910, "Skatt som belastar årets resultat"),
     ]
     .into_iter()
@@ -682,4 +690,172 @@ fn the_annual_report_says_what_is_left_before_signing() {
         .unwrap()
         .join("\n");
     assert!(text.contains("Räkenskapsåret slutar 2027-12-31"), "{text}");
+}
+
+fn propose_excess(
+    b: &mut Book,
+    amount: Option<Money>,
+) -> bok_bokslut::Result<excess::ExcessOutcome> {
+    let year = b.year;
+    excess::propose_excess(
+        &mut b.store,
+        &b.human,
+        &year,
+        amount,
+        acc(8853),
+        acc(2153),
+        Provenance::default(),
+    )
+}
+
+/// En maskin för 100 000 kr i januari 2026, fem år enligt plan, med årets
+/// avskrivning bokförd.
+fn machine_with_depreciation(b: &mut Book) {
+    b.post(
+        d(2026, 1, 10),
+        "Maskin",
+        vec![
+            Line::debit(acc(1220), kr(100_000)),
+            Line::credit(acc(1930), kr(100_000)),
+        ],
+    );
+    b.store
+        .register_asset(
+            &b.human,
+            &NewAsset {
+                description: "Maskin".into(),
+                acquired: d(2026, 1, 10),
+                cost: kr(100_000),
+                life_months: 60,
+                depreciation_start: d(2026, 1, 1),
+                residual: Money::ZERO,
+                accounts: AssetAccounts {
+                    asset: acc(1220),
+                    accumulated: acc(1229),
+                    expense: acc(7832),
+                },
+            },
+            None,
+        )
+        .unwrap();
+    let year = b.year;
+    let (p, _) =
+        depreciation::propose_depreciation(&mut b.store, &b.human, &year, Provenance::default())
+            .unwrap();
+    b.approve(p.id);
+}
+
+#[test]
+fn excess_depreciation_up_to_the_main_rule() {
+    let mut b = book_with(&[(d(2026, 1, 1), d(2026, 12, 31))]);
+    machine_with_depreciation(&mut b);
+    // Planen ger 20 000; 30-regeln tillåter 30 000.
+    let too_much = propose_excess(&mut b, Some(kr(10_001))).unwrap_err();
+    assert!(
+        too_much.to_string().contains("mer än tillåtet"),
+        "{too_much}"
+    );
+    let outcome = propose_excess(&mut b, None).unwrap();
+    assert_eq!(outcome.limit.rule(), "30-regeln");
+    assert_eq!(outcome.max_change, kr(10_000));
+    let p = outcome.proposed.unwrap();
+    assert_eq!(b.store.proposal(p.id).unwrap().series, Series::B);
+    b.approve(p.id);
+    assert_eq!(b.balance(8853), kr(10_000));
+    assert_eq!(b.balance(2153), kr(-10_000));
+    // Deklarationen (INK2R 3.23 minus = 7526, 2.30 = 7322) och
+    // årsredovisningen läser kontona.
+    let year = b.year;
+    let input = bok_bokslut::input::declaration_input(&b.store, &year, vec![]).unwrap();
+    let decl = bok_deklaration::Declaration::compute_bas(&input).unwrap();
+    assert_eq!(
+        decl.kronor(bok_deklaration::FormKind::Ink2R, "7526"),
+        Some(10_000)
+    );
+    assert_eq!(
+        decl.kronor(bok_deklaration::FormKind::Ink2R, "7322"),
+        Some(10_000)
+    );
+    let text = bok_arsredovisning::ReportText::from_json(include_str!(
+        "../../../docs/arsredovisning-exempel.json"
+    ))
+    .unwrap();
+    let report = bok_arsredovisning::AnnualReport::build(
+        bok_bokslut::annual::report_input(&b.store, &year, text).unwrap(),
+    );
+    assert!(
+        report.current().income_kr.contains(&-10_000),
+        "{:?}",
+        report.current().income_kr
+    );
+    assert!(
+        report.current().liabilities_kr.contains(&10_000),
+        "{:?}",
+        report.current().liabilities_kr
+    );
+    // Bokfört: inget nytt förslag.
+    assert!(propose_excess(&mut b, None).unwrap().proposed.is_none());
+    // Mindre i år bokför skillnaden tillbaka.
+    let less = propose_excess(&mut b, Some(kr(4_000))).unwrap();
+    b.approve(less.proposed.unwrap().id);
+    assert_eq!(b.balance(2153), kr(-4_000));
+}
+
+#[test]
+fn excess_depreciation_waits_for_the_plan_and_needs_assets() {
+    let mut b = book_with(&[(d(2026, 1, 1), d(2026, 12, 31))]);
+    assert!(propose_excess(&mut b, None).is_err());
+    b.post(
+        d(2026, 1, 10),
+        "Maskin",
+        vec![
+            Line::debit(acc(1220), kr(100_000)),
+            Line::credit(acc(1930), kr(100_000)),
+        ],
+    );
+    b.store
+        .register_asset(
+            &b.human,
+            &NewAsset {
+                description: "Maskin".into(),
+                acquired: d(2026, 1, 10),
+                cost: kr(100_000),
+                life_months: 60,
+                depreciation_start: d(2026, 1, 1),
+                residual: Money::ZERO,
+                accounts: AssetAccounts {
+                    asset: acc(1220),
+                    accumulated: acc(1229),
+                    expense: acc(7832),
+                },
+            },
+            None,
+        )
+        .unwrap();
+    let year = b.year;
+    depreciation::propose_depreciation(&mut b.store, &b.human, &year, Provenance::default())
+        .unwrap();
+    // Avskrivningsförslaget väntar på beslut.
+    let waiting = propose_excess(&mut b, None).unwrap_err();
+    assert!(
+        waiting.to_string().contains("väntar på beslut"),
+        "{waiting}"
+    );
+}
+
+#[test]
+fn a_short_first_year_with_a_fast_plan_gives_no_excess() {
+    // 2026-04-27–2026-12-31 är åtta hela månader: 30-regeln tillåter 7 200
+    // på datorn, planen har redan skrivit av 8 000.
+    let mut b = book();
+    b.laptop();
+    let year = b.year;
+    let (p, _) =
+        depreciation::propose_depreciation(&mut b.store, &b.human, &year, Provenance::default())
+            .unwrap();
+    b.approve(p.id);
+    let outcome = propose_excess(&mut b, None).unwrap();
+    assert_eq!(outcome.limit.months, 8);
+    assert_eq!(outcome.max_change, Money::ZERO);
+    assert!(outcome.proposed.is_none());
 }

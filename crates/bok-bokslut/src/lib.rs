@@ -10,6 +10,8 @@
 //!   intäkter, med K2:s beloppsgräns (ren logik).
 //! - [`depreciation`] – årets avskrivningar ur inventarieregistret, och
 //!   avstämningen av registret mot huvudboken.
+//! - [`excess`] – överavskrivningar på maskiner och inventarier enligt 30-
+//!   eller 20-regeln.
 //! - [`disposal`] – försäljning och utrangering av ett inventarium.
 //! - [`reserve`] – avsättning till periodiseringsfond, högst 25 % av
 //!   överskottet.
@@ -22,6 +24,7 @@ pub mod accrual;
 pub mod annual;
 pub mod depreciation;
 pub mod disposal;
+pub mod excess;
 pub mod input;
 pub mod proposal;
 pub mod reserve;
