@@ -128,15 +128,59 @@ pub fn random_secret() -> io::Result<String> {
 /// snedfördelning.
 const CODE_ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
-/// En kopplingskod som `7KQM-X3PD`: 8 tecken, 40 bitar.
-pub fn pairing_code() -> io::Result<String> {
-    let mut bytes = [0u8; 8];
+/// Antalet tecken i en kopplingskod för en agentanslutning.
+pub const PAIRING_CODE_LEN: usize = 12;
+
+/// Antalet tecken i en kod som telefonen hämtar sin uppladdningslänk med.
+pub const LINK_CODE_LEN: usize = 8;
+
+/// En slumpad kod med `len` tecken i grupper om fyra: `7KQM-X3PD`.
+fn random_code(len: usize) -> io::Result<String> {
+    let mut bytes = vec![0u8; len];
     getrandom::getrandom(&mut bytes).map_err(|e| io::Error::other(e.to_string()))?;
-    let chars: String = bytes
+    let chars: Vec<char> = bytes
         .iter()
         .map(|b| CODE_ALPHABET[usize::from(b & 31)] as char)
         .collect();
-    Ok(format!("{}-{}", &chars[..4], &chars[4..]))
+    Ok(chars
+        .chunks(4)
+        .map(|g| g.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-"))
+}
+
+/// En kopplingskod för en agentanslutning, som `7KQM-X3PD-4HNR`: 12 tecken,
+/// 60 bitar. Den är längre än uppladdningskoden, så att sidorna kan säga
+/// till när koden skrivs på fel ställe.
+pub fn pairing_code() -> io::Result<String> {
+    random_code(PAIRING_CODE_LEN)
+}
+
+/// En kod som telefonen hämtar sin uppladdningslänk med, som `7KQM-X3PD`: 8
+/// tecken, 40 bitar.
+pub fn link_code() -> io::Result<String> {
+    random_code(LINK_CODE_LEN)
+}
+
+/// Vilket slags kod som skrevs in, efter längden. Bara formen avgör, så
+/// svaret säger ingenting om vilka koder som väntar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeKind {
+    /// Tolv tecken: en kopplingskod för en agent.
+    Pairing,
+    /// Åtta tecken: en kod för telefonens uppladdningslänk.
+    Link,
+    /// Något annat.
+    Other,
+}
+
+/// Slaget för en kod som redan gått genom [`normalize_code`].
+pub fn code_kind(normalized: &str) -> CodeKind {
+    match normalized.len() {
+        PAIRING_CODE_LEN => CodeKind::Pairing,
+        LINK_CODE_LEN => CodeKind::Link,
+        _ => CodeKind::Other,
+    }
 }
 
 /// Koden som den skrevs in, utan mellanslag och bindestreck, med versaler.
@@ -286,8 +330,13 @@ mod tests {
     #[test]
     fn codes_are_readable_and_normalized() {
         let code = pairing_code().unwrap();
-        assert_eq!(code.len(), 9);
-        assert_eq!(&code[4..5], "-");
+        assert_eq!(code.len(), 14);
+        assert_eq!((&code[4..5], &code[9..10]), ("-", "-"));
+        assert_eq!(code_kind(&normalize_code(&code)), CodeKind::Pairing);
+        let link = link_code().unwrap();
+        assert_eq!(link.len(), 9);
+        assert_eq!(code_kind(&normalize_code(&link)), CodeKind::Link);
+        assert_eq!(code_kind("ABC"), CodeKind::Other);
         assert!(code
             .chars()
             .all(|c| c == '-' || CODE_ALPHABET.contains(&(c as u8))));

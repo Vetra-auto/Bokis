@@ -119,6 +119,17 @@ pub(crate) fn link_gone() -> Response {
 pub(crate) const WRONG_LINK_CODE: &str = "Koden stämmer inte eller gäller inte längre. \
      Kontrollera den och försök igen, eller ta fram en ny med bok-fjarr uppladdning.";
 
+/// Svaret när en kopplingskod skrivs på startsidan.
+pub(crate) const PAIRING_CODE_ON_START: &str = "Det här är en kopplingskod för att ansluta en agent, \
+     inte en kod för telefonen. Lägg till anslutningen i Claude, ChatGPT eller Claude Code och skriv \
+     koden på sidan som öppnas då. Telefonens kod har åtta tecken och tas fram med \
+     bok-fjarr uppladdning.";
+
+/// Svaret när telefonens kod skrivs där en kopplingskod ska stå.
+pub(crate) const LINK_CODE_ON_CONSENT: &str = "Det här är en kod för telefonens uppladdningslänk, \
+     inte en kopplingskod. Kopplingskoden har tolv tecken och tas fram med bok-fjarr kod på datorn \
+     med bokföringen.";
+
 /// Startsidan, där telefonen hämtar sin uppladdningslänk med en kod. Vem som
 /// helst kan öppna den, så den säger inget om vems bokföringen är.
 pub(crate) fn start(origin: &str, problem: Option<&str>) -> Response {
@@ -133,14 +144,16 @@ pub(crate) fn start(origin: &str, problem: Option<&str>) -> Response {
          en kod på datorn med bokföringen, till exempel med <code>bok-fjarr uppladdning telefon</code>, \
          och skriv den här.</p>\n\
          <form method=\"post\" action=\"/\">\n\
-         <label for=\"kod\">Kod</label>\n\
-         <p class=\"hjalp\" id=\"kod-hjalp\">Koden gäller i 15 minuter och en gång.</p>\n\
+         <label for=\"kod\">Telefonens kod</label>\n\
+         <p class=\"hjalp\" id=\"kod-hjalp\">Åtta tecken, till exempel 7KQM-X3PD. Koden gäller i \
+         15 minuter och en gång.</p>\n\
          <input type=\"text\" id=\"kod\" name=\"kod\" required autocomplete=\"one-time-code\" \
          autocapitalize=\"characters\" spellcheck=\"false\" aria-describedby=\"kod-hjalp\" \
          placeholder=\"XXXX-XXXX\" maxlength=\"20\">\n{problem}\
          <button type=\"submit\">Hämta länken</button>\n</form>\n\
          <p class=\"tyst\">Ska en agent ansluta? Lägg till <code>{mcp}</code> som anpassad anslutning \
-         i Claude, ChatGPT eller Claude Code.</p>\n",
+         i Claude, ChatGPT eller Claude Code. Kopplingskoden från <code>bok-fjarr kod</code> skrivs \
+         på sidan som öppnas då, inte här.</p>\n",
         mcp = esc(&format!("{origin}/mcp")),
     );
     page(status, "Hämta uppladdningslänken", &body, None)
@@ -205,10 +218,10 @@ pub(crate) fn consent(
          <form method=\"post\" action=\"/oauth/authorize\">\n{hidden}\
          <label for=\"kod\">Kopplingskod</label>\n\
          <p class=\"hjalp\" id=\"kod-hjalp\">Kör <code>bok-fjarr kod</code> på datorn med bokföringen. \
-         Koden gäller i 15 minuter och en gång.</p>\n\
+         Tolv tecken; koden gäller i 15 minuter och en gång.</p>\n\
          <input type=\"text\" id=\"kod\" name=\"kod\" required autocomplete=\"one-time-code\" \
          autocapitalize=\"characters\" spellcheck=\"false\" aria-describedby=\"kod-hjalp\" \
-         placeholder=\"XXXX-XXXX\" maxlength=\"20\">\n{problem}\
+         placeholder=\"XXXX-XXXX-XXXX\" maxlength=\"20\">\n{problem}\
          <button type=\"submit\">Godkänn anslutningen</button>\n</form>\n\
          <p><a href=\"{cancel}\">Avbryt</a></p>\n",
         company = esc(company),

@@ -9,8 +9,8 @@ godkänner förslaget med nyckeln som vanligt.
 cargo build --release -p bok-fjarr
 bok-fjarr starta --adress https://bokis.ditt-tailnet.ts.net   # lyssnar på 127.0.0.1:8770
 tailscale funnel --bg 8770        # publik adress; krävs för Claude i webbläsaren och mobilappen
-bok-fjarr kod                     # kopplingskod för en ny anslutning, gäller 15 minuter och en gång
-bok-fjarr uppladdning telefon     # kod som telefonen hämtar sin personliga länk med
+bok-fjarr kod                     # kopplingskod (12 tecken) för en ny anslutning, 15 minuter och en gång
+bok-fjarr uppladdning telefon     # kod (8 tecken) som telefonen hämtar sin personliga länk med
 bok-fjarr uppladdning ipad --lank # hela länken direkt, för att skicka den på annat sätt
 bok-fjarr lista                   # anslutningar och länkar, med senaste användning
 bok-fjarr aterkalla telefon       # gäller direkt; loggas i behandlingshistoriken
@@ -36,7 +36,9 @@ agenten, till exempel "Bokför underlag 17".
   mobilappen, som ansluter från Anthropics moln. `tailscale serve` håller den inom ditt tailnet,
   vilket räcker för Claude Code på datorn. Valet är ditt.
 - **Godkännande.** Ingen anslutning godkänns utan kopplingskoden, som bara visas på datorn med
-  bokföringen. Koden gäller i 15 minuter, en gång och i högst 5 försök.
+  bokföringen. Koden gäller i 15 minuter, en gång och i högst 5 försök. Kopplingskoden har tolv
+  tecken och telefonens kod åtta, så startsidan och godkännandesidan säger till när en kod skrivs
+  på fel ställe. Det avgörs av längden, utan att koden prövas, och räknas inte som ett försök.
 - **Inloggning och nycklar.** Inloggningen är OAuth 2.1 med PKCE (S256) och dynamisk registrering.
   Nycklarna gäller en timme, och förnyelsenycklarna byts ut vid varje förnyelse.
 - **Protokollversioner.** Servern talar MCP 2026-07-28 (`server/discover`, och version och

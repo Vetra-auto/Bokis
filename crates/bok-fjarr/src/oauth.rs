@@ -395,6 +395,17 @@ impl App {
                 "Du kan stänga den här fliken och gå tillbaka till appen.",
             );
         }
+        // Telefonens kod på fel ställe: säg det, utan att pröva den eller
+        // räkna ett försök.
+        if state::code_kind(&entered) == state::CodeKind::Link {
+            return pages::consent(
+                &self.company,
+                &a,
+                &params,
+                &self.config.origin,
+                Some(pages::LINK_CODE_ON_CONSENT),
+            );
+        }
         let client_id = a.client.id.clone();
         let outcome = self.state.update(now, |s| {
             let Some(p) = s.pairing.as_mut() else {

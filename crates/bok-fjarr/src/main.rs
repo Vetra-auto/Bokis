@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! bok-fjarr starta --adress https://bokis.ditt-tailnet.ts.net   servern på 127.0.0.1:8770
-//! bok-fjarr kod                                               kopplingskod för en ny agentanslutning
+//! bok-fjarr kod                                               kopplingskod (12 tecken) för en ny agentanslutning
 //! bok-fjarr uppladdning telefon                               kod som telefonen hämtar sin länk med
 //! bok-fjarr lista                                             anslutningar och länkar
 //! bok-fjarr aterkalla iphone                                  återkallar en anslutning eller länk
@@ -155,9 +155,14 @@ fn run(cli: Cli) -> Result<(), String> {
             println!("Kopplingskod: {code}");
             println!("Den gäller i 15 minuter och en gång.");
             match origin {
-                Some(o) => println!(
-                    "Lägg till {o}/mcp som anslutning i Claude, ChatGPT eller Claude Code och skriv in koden när Bokis frågar."
-                ),
+                Some(o) => {
+                    println!(
+                        "Lägg till {o}/mcp som anslutning i Claude, ChatGPT eller Claude Code. Skriv koden på"
+                    );
+                    println!(
+                        "sidan \"Ansluta … till bokföringen?\" som öppnas då, inte på startsidan {o}."
+                    );
+                }
                 None => println!("Starta servern med `bok-fjarr starta --adress https://…` om den inte redan körs."),
             }
             Ok(())
@@ -180,7 +185,7 @@ fn run(cli: Cli) -> Result<(), String> {
             if !lank {
                 // Telefonen hämtar länken med koden på startsidan. Servern skapar
                 // länken först då, så hemligheten visas aldrig här.
-                let code = state::pairing_code().map_err(io)?;
+                let code = state::link_code().map_err(io)?;
                 let t = now();
                 let earlier = state_file
                     .update(t, |s| {

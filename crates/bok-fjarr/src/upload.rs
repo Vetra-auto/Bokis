@@ -97,6 +97,11 @@ impl App {
     fn redeem(&mut self, req: &Request) -> Response {
         let form = parse_form(&String::from_utf8_lossy(&req.body));
         let entered = state::normalize_code(form_value(&form, "kod").unwrap_or(""));
+        // En kopplingskod hör hemma på anslutningens sida. Formen räcker för
+        // att säga det; ingen kod prövas och inget försök räknas.
+        if state::code_kind(&entered) == state::CodeKind::Pairing {
+            return pages::start(&self.config.origin, Some(pages::PAIRING_CODE_ON_START));
+        }
         let now = self.now();
         let Ok(secret) = state::random_secret() else {
             return pages::message(500, "Fel", "slumpgeneratorn svarar inte");

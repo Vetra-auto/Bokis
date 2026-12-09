@@ -207,8 +207,8 @@ impl Fixture {
     /// Registrering, kopplingskod, godkännande och nycklar: som Claude gör.
     fn connect(&mut self) -> (String, String, String) {
         let client = self.register(CALLBACK);
-        self.pairing("7KQM-X3PD");
-        let r = self.approve(&client, CALLBACK, "7kqm x3pd");
+        self.pairing("7KQM-X3PD-4HNR");
+        let r = self.approve(&client, CALLBACK, "7kqm x3pd 4hnr");
         assert_eq!(r.status, 303, "{}", Self::text(&r));
         let code = code_from(&r);
         let r = self.exchange(&client, &code, VERIFIER);
@@ -310,15 +310,15 @@ fn the_whole_connection_needs_the_pairing_code_and_pkce() {
     assert!(!html.contains("<script"));
 
     // Ingen kod finns ännu.
-    let r = f.approve(&client, CALLBACK, "AAAA-AAAA");
+    let r = f.approve(&client, CALLBACK, "AAAA-AAAA-AAAA");
     assert_eq!(r.status, 400);
     assert!(Fixture::text(&r).contains("ingen giltig kopplingskod"));
 
-    f.pairing("7KQM-X3PD");
-    let r = f.approve(&client, CALLBACK, "AAAA-AAAA");
+    f.pairing("7KQM-X3PD-4HNR");
+    let r = f.approve(&client, CALLBACK, "AAAA-AAAA-AAAA");
     assert_eq!(r.status, 400);
     assert!(Fixture::text(&r).contains("4 försök kvar"));
-    let r = f.approve(&client, CALLBACK, " 7kqm x3pd ");
+    let r = f.approve(&client, CALLBACK, " 7kqm x3pd 4hnr ");
     assert_eq!(r.status, 303);
     let location = r.header("Location").unwrap();
     assert!(
@@ -328,7 +328,7 @@ fn the_whole_connection_needs_the_pairing_code_and_pkce() {
     assert!(location.contains("&state=xyz&iss=https%3A%2F%2Fbokis.example"));
     // Koden fungerar en gång. Skickas formuläret igen, till exempel med ett
     // dubbelklick, får man veta att det redan är klart, men ingen ny kod.
-    let again = f.approve(&client, CALLBACK, "7KQM-X3PD");
+    let again = f.approve(&client, CALLBACK, "7KQM-X3PD-4HNR");
     assert_eq!(again.status, 200);
     assert!(Fixture::text(&again).contains("redan godkänd"));
     assert!(again.header("Location").is_none());
@@ -352,15 +352,15 @@ fn the_whole_connection_needs_the_pairing_code_and_pkce() {
     );
 
     // En ny omgång går hela vägen.
-    f.pairing("2345-6789");
-    let r = f.approve(&client, CALLBACK, "23456789");
+    f.pairing("2345-6789-ABCD");
+    let r = f.approve(&client, CALLBACK, "23456789ABCD");
     let code = code_from(&r);
     assert_eq!(
         Fixture::json(&f.exchange("c-annan", &code, VERIFIER))["error"],
         "invalid_grant"
     );
-    f.pairing("2345-6789");
-    let code = code_from(&f.approve(&client, CALLBACK, "23456789"));
+    f.pairing("2345-6789-ABCD");
+    let code = code_from(&f.approve(&client, CALLBACK, "23456789ABCD"));
     let tokens = f.exchange(&client, &code, VERIFIER);
     assert_eq!(tokens.status, 200);
     assert_eq!(tokens.header("Cache-Control"), Some("no-store"));
@@ -632,15 +632,15 @@ fn redirects_codes_and_attempts_are_checked() {
 
     // Kopplingskoden går ut efter 15 minuter.
     let client = f.register(CALLBACK);
-    f.pairing("ABCD-EFGH");
+    f.pairing("ABCD-EFGH-JKLM");
     f.advance(state::PAIRING_TTL + 1);
-    assert_eq!(f.approve(&client, CALLBACK, "ABCD-EFGH").status, 400);
+    assert_eq!(f.approve(&client, CALLBACK, "ABCD-EFGH-JKLM").status, 400);
     // Och efter fem felaktiga försök.
-    f.pairing("ABCD-EFGH");
+    f.pairing("ABCD-EFGH-JKLM");
     for _ in 0..5 {
-        assert_eq!(f.approve(&client, CALLBACK, "WXYZ-WXYZ").status, 400);
+        assert_eq!(f.approve(&client, CALLBACK, "WXYZ-WXYZ-WXYZ").status, 400);
     }
-    let last = f.approve(&client, CALLBACK, "ABCD-EFGH");
+    let last = f.approve(&client, CALLBACK, "ABCD-EFGH-JKLM");
     assert_eq!(last.status, 400);
     assert!(Fixture::text(&last).contains("ingen giltig kopplingskod"));
 }
@@ -675,9 +675,9 @@ fn host_and_origin_are_checked() {
     );
     assert_eq!(cross.status, 403);
     let client = f.register(CALLBACK);
-    f.pairing("ABCD-EFGH");
+    f.pairing("ABCD-EFGH-JKLM");
     let body = format!(
-        "{}&kod=ABCD-EFGH",
+        "{}&kod=ABCD-EFGH-JKLM",
         Fixture::authorize_query(&client, CALLBACK)
     );
     let forged = f.send(
@@ -1072,14 +1072,14 @@ fn a_client_that_asks_for_a_secret_must_use_it() {
     let client = reg["client_id"].as_str().unwrap().to_string();
     let secret = reg["client_secret"].as_str().unwrap().to_string();
 
-    f.pairing("ABCD-EFGH");
-    let code = code_from(&f.approve(&client, CALLBACK, "ABCD-EFGH"));
+    f.pairing("ABCD-EFGH-JKLM");
+    let code = code_from(&f.approve(&client, CALLBACK, "ABCD-EFGH-JKLM"));
     let without = f.exchange(&client, &code, VERIFIER);
     assert_eq!(without.status, 401);
     assert_eq!(Fixture::json(&without)["error"], "invalid_client");
 
-    f.pairing("ABCD-EFGH");
-    let code = code_from(&f.approve(&client, CALLBACK, "ABCD-EFGH"));
+    f.pairing("ABCD-EFGH-JKLM");
+    let code = code_from(&f.approve(&client, CALLBACK, "ABCD-EFGH-JKLM"));
     let body = format!(
         "grant_type=authorization_code&code={code}&client_id={client}&client_secret={secret}&redirect_uri={}&code_verifier={VERIFIER}",
         bok_fjarr::http::encode(CALLBACK)
@@ -1116,4 +1116,30 @@ fn a_client_that_asks_for_a_secret_must_use_it() {
         body.as_bytes(),
     );
     assert_eq!(renewed.status, 200, "{}", Fixture::text(&renewed));
+}
+
+#[test]
+fn a_code_typed_in_the_wrong_place_is_named_and_not_counted() {
+    let mut f = Fixture::new();
+
+    // Kopplingskoden på startsidan: sidan säger vad det är, och telefonens
+    // kod påverkas inte, hur många gånger det än händer.
+    f.link_code("telefon", "7KQM-X3PD");
+    for _ in 0..6 {
+        let r = f.redeem("ABCD-EFGH-JKLM");
+        assert_eq!(r.status, 400);
+        assert!(Fixture::text(&r).contains("kopplingskod för att ansluta en agent"));
+    }
+    assert_eq!(f.redeem("7KQM-X3PD").status, 303);
+
+    // Telefonens kod på anslutningens sida: likadant, och inget försök räknas.
+    let client = f.register(CALLBACK);
+    f.pairing("ABCD-EFGH-JKLM");
+    for _ in 0..6 {
+        let r = f.approve(&client, CALLBACK, "7KQM-X3PD");
+        assert_eq!(r.status, 400);
+        assert!(Fixture::text(&r).contains("kod för telefonens uppladdningslänk"));
+    }
+    assert_eq!(f.state().read().unwrap().pairing.unwrap().attempts, 0);
+    assert_eq!(f.approve(&client, CALLBACK, "abcd efgh jklm").status, 303);
 }
