@@ -337,6 +337,7 @@ pub fn parse_csv(data: &[u8], format: &CsvFormat) -> Result<Vec<BankRow>, BankEr
             balance_ore,
             entry_id: String::new(),
             previous_entry_ids: Vec::new(),
+            bank_ref: None,
         });
     }
     if format.order == RowOrder::NewestFirst {
@@ -543,6 +544,26 @@ mod tests {
         // rader inlästa med samma etikett känns igen.
         assert_ne!(a[0].previous_entry_ids, b[0].previous_entry_ids);
         assert_ne!(a[0].previous_entry_ids[0], a[0].entry_id);
+    }
+
+    #[test]
+    fn a_lunar_row_knows_its_id_before_v7_under_any_label() {
+        let old = parse_csv(LUNAR.as_bytes(), &CsvFormat::lunar("97100000001")).unwrap();
+        let new = parse_csv(LUNAR.as_bytes(), &CsvFormat::lunar("lunar")).unwrap();
+        // Raden inläst som "lunar" kan räkna fram id:t den fick före schema v7
+        // när den lästes in som "97100000001".
+        assert_eq!(
+            new[0].entry_id_before_v7("97100000001").as_ref(),
+            old[0].previous_entry_ids.first()
+        );
+        assert_eq!(
+            new[0].entry_id_before_v7("lunar").as_ref(),
+            new[0].previous_entry_ids.first()
+        );
+        assert_ne!(
+            new[0].entry_id_before_v7("97100000001"),
+            new[1].entry_id_before_v7("97100000001")
+        );
     }
 
     #[test]

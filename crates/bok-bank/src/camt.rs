@@ -288,6 +288,7 @@ fn build_row(e: Entry, s: &StatementBuilder) -> Result<(BankRow, Option<String>)
             balance_ore: None,
             entry_id: String::new(),
             previous_entry_ids: Vec::new(),
+            bank_ref: None,
         },
         e.bank_ref,
     ))

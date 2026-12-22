@@ -373,6 +373,9 @@ pub struct NewBankRow {
 pub struct BankImport {
     pub new: usize,
     pub existing: usize,
+    /// Nya rader i en stängd eller låst period: troligen dubbletter, och de
+    /// måste stämmas av innan verifieringen går igenom.
+    pub in_closed_period: usize,
 }
 
 /// En inläst bankrad med dess avstämning, om den finns.

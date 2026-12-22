@@ -545,8 +545,20 @@ fn bank_import(
     }
 
     let mut groups: Vec<(AccountNumber, Vec<NewBankRow>)> = Vec::new();
+    // Före schema v7 ingick kontots etikett i id:t för rader med bankens eget
+    // id. En rad som lästes in då under en annan etikett känns bara igen om
+    // id:t räknas fram med just den etiketten.
+    let mut labels: Vec<(AccountNumber, Vec<String>)> = Vec::new();
     for s in &statements {
         let ledger = ledger_for(&s.account);
+        if !labels.iter().any(|(l, _)| *l == ledger) {
+            labels.push((ledger, store.bank_account_labels(ledger)?));
+        }
+        let known_labels = labels
+            .iter()
+            .find(|(l, _)| *l == ledger)
+            .map(|(_, v)| v.as_slice())
+            .unwrap_or_default();
         if !groups.iter().any(|(l, _)| *l == ledger) {
             groups.push((ledger, Vec::new()));
         }
@@ -597,7 +609,16 @@ fn bank_import(
                 reference: r.reference.clone(),
                 counterparty: r.counterparty.clone(),
                 balance: r.balance_ore.map(Money::from_ore),
-                previous_post_ids: r.previous_entry_ids.clone(),
+                previous_post_ids: r
+                    .previous_entry_ids
+                    .iter()
+                    .cloned()
+                    .chain(
+                        known_labels
+                            .iter()
+                            .filter_map(|label| r.entry_id_before_v7(label)),
+                    )
+                    .collect(),
             });
         }
     }
@@ -608,6 +629,15 @@ fn bank_import(
             "{} nya bankrader inlästa mot konto {ledger}, {} fanns redan.",
             imported.new, imported.existing
         );
+        if imported.in_closed_period > 0 {
+            println!(
+                "VARNING: {} av de nya raderna ligger i en stängd period. Perioden stängdes med \
+                 kontoutdraget avstämt, så raden är troligen en dubblett av en rad som redan finns. \
+                 Jämför med `bok bank rader --all` och stäm av den med en förklaring; tills dess \
+                 visar `bok verify` fel.",
+                imported.in_closed_period
+            );
+        }
     }
     println!("Stäm av med `bok bank forslag` och `bok bank matcha`.");
     Ok(())

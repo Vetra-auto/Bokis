@@ -369,6 +369,92 @@ const STRIPE: &str = "id,Type,Source,Amount,Fee,Net,Currency,Created (UTC),Avail
     txn_exempel0002,charge,ch_exempel0002,\"125,00\",\"4,38\",\"120,62\",sek,2026-11-12 09:30,2026-11-19 00:00,Prenumeration\n\
     txn_exempel0001,charge,ch_exempel0001,\"125,00\",\"4,75\",\"120,25\",sek,2026-11-11 23:45,2026-11-18 00:00,Prenumeration\n";
 
+/// En Lunar-rad som lästes in före schema v7 fick ett id som byggde på
+/// etiketten från `--csv-account`. Samma rad i ett nytt utdrag, inläst med en
+/// annan etikett, ska kännas igen och inte bli en dubblett.
+#[test]
+fn a_lunar_row_read_before_v7_under_another_label_is_not_read_again() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let chart = env.path("konton.txt");
+    std::fs::write(&chart, "1930;Företagskonto\n6570;Bankkostnader\n").unwrap();
+    env.ok(&["konto", "importera", chart.to_str().unwrap()]);
+
+    let year = chrono_year();
+    let year = &year[..4];
+    let first = format!(
+        "\u{feff}Datum,Tid,Titel,Belopp,Balans,Transaktions-ID\n\
+         {year}-03-10,07:58,Insättning,\"352,96\",\"352,96\",acc-0001-tx-0001\n"
+    );
+    // Före v7: raden inläst under etiketten 97100000001 med det gamla id:t.
+    let legacy =
+        bok_bank::parse_csv(first.as_bytes(), &bok_bank::CsvFormat::lunar("97100000001")).unwrap();
+    let mut store = bok_store::Store::open(&env.path("data/bokis.db"), "test").unwrap();
+    let human = bok_store::Actor::human("testare");
+    let attachment = store
+        .register_attachment(
+            &human,
+            &bok_store::NewAttachment {
+                sha256: "ab".repeat(32),
+                size: 1,
+                channel: bok_store::Channel::Bank,
+                sender: None,
+                original_name: Some("lunar-mars.csv".into()),
+                file_type: Some("text/csv".into()),
+            },
+        )
+        .unwrap();
+    let r = &legacy[0];
+    store
+        .import_bank_rows(
+            &human,
+            attachment,
+            "1930".parse().unwrap(),
+            &[bok_store::NewBankRow {
+                post_id: r.previous_entry_ids[0].clone(),
+                bank_account: r.account.clone(),
+                booking_date: r.booking_date,
+                value_date: r.value_date,
+                amount: bok_store::bok_core::Money::from_ore(r.amount_ore),
+                currency: r.currency.clone(),
+                text: r.text.clone(),
+                reference: None,
+                counterparty: None,
+                balance: r.balance_ore.map(bok_store::bok_core::Money::from_ore),
+                previous_post_ids: Vec::new(),
+            }],
+        )
+        .unwrap();
+    drop(store);
+
+    // Ett senare utdrag som överlappar, inläst med etiketten "lunar".
+    let later = env.path("lunar-april.csv");
+    std::fs::write(
+        &later,
+        format!(
+            "\u{feff}Datum,Tid,Titel,Belopp,Balans,Transaktions-ID\n\
+             {year}-04-02,09:00,Avgift,\"-43,77\",\"309,19\",acc-0001-tx-0002\n\
+             {year}-03-10,07:58,Insättning,\"352,96\",\"352,96\",acc-0001-tx-0001\n"
+        ),
+    )
+    .unwrap();
+    let out = env.ok(&[
+        "bank",
+        "importera",
+        "--csv-account",
+        "lunar",
+        later.to_str().unwrap(),
+    ]);
+    assert!(
+        out.contains("1 nya bankrader inlästa mot konto 1930, 1 fanns redan"),
+        "{out}"
+    );
+    assert!(!out.contains("VARNING"), "{out}");
+}
+
 #[test]
 fn stripe_balance_is_a_bank_account() {
     let Some(env) = Env::new() else {

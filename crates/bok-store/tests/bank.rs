@@ -154,7 +154,8 @@ fn statement(b: &mut Book) -> i64 {
         first,
         BankImport {
             new: 3,
-            existing: 0
+            existing: 0,
+            in_closed_period: 0,
         }
     );
     attachment
@@ -177,7 +178,8 @@ fn import_is_idempotent_and_append_only() {
         again,
         BankImport {
             new: 1,
-            existing: 1
+            existing: 1,
+            in_closed_period: 0,
         }
     );
     let rows = b.store.bank_rows(false).unwrap();
@@ -452,7 +454,8 @@ fn a_period_with_unreconciled_bank_rows_cannot_be_closed() {
 
     // En rad som kommer in efter stängningen syns i verifieringen.
     let attachment = b.store.bank_row(rows[0].id).unwrap().attachment_id;
-    b.store
+    let late = b
+        .store
         .import_bank_rows(
             &b.human,
             attachment,
@@ -460,6 +463,7 @@ fn a_period_with_unreconciled_bank_rows_cannot_be_closed() {
             &[row(7, 31, -50, "Sen avgift")],
         )
         .unwrap();
+    assert_eq!(late.in_closed_period, 1, "den som läser in får veta det");
     let report = b.store.verify().unwrap();
     assert!(!report.is_ok());
     assert!(
@@ -804,7 +808,8 @@ fn a_row_read_before_under_its_previous_id_is_not_read_again() {
         r,
         BankImport {
             new: 0,
-            existing: 1
+            existing: 1,
+            in_closed_period: 0,
         }
     );
     assert_eq!(b.store.bank_rows(false).unwrap().len(), 3);

@@ -11,9 +11,9 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::json;
 
-use bok_core::{AccountNumber, Money, VoucherRef};
+use bok_core::{AccountNumber, Money, PeriodStatus, VoucherRef};
 
-use super::{account_at, parse_series, require_human};
+use super::{account_at, parse_series, period_for_date, require_human};
 use crate::model::*;
 use crate::write::{Actor, EventDraft};
 use crate::{Result, Store, StoreError, parse_date};
@@ -163,7 +163,8 @@ impl Store {
     /// Läser in rader från ett mottaget kontoutdrag. `account` är bankens
     /// bokföringskonto, till exempel 1930. Rader vars `post_id` eller
     /// tidigare id (`previous_post_ids`) redan finns hoppas över, så samma fil
-    /// kan läsas in igen.
+    /// kan läsas in igen. Nya rader i en stängd eller låst period läses in men
+    /// räknas i [`BankImport::in_closed_period`].
     pub fn import_bank_rows(
         &mut self,
         actor: &Actor,
@@ -224,10 +225,27 @@ impl Store {
                 new_rows.push(row);
             }
         }
+        // En stängd eller låst period stängdes med kontoutdraget inläst och
+        // avstämt. En ny rad där är oftast en rad som redan finns men fick
+        // ett annat id. Den läses ändå in, så att en rad som banken verkligen
+        // lagt till i efterhand inte går förlorad, och verifieringen flaggar
+        // den tills den är avstämd. Antalet går tillbaka till den som läste in.
+        let mut in_closed_period = 0;
+        for row in &new_rows {
+            if period_for_date(conn, row.booking_date)?
+                .is_some_and(|p| matches!(p.status, PeriodStatus::Closed | PeriodStatus::Locked))
+            {
+                in_closed_period += 1;
+            }
+        }
         // Också en inläsning utan nya rader loggas: den visar att kontoutdraget
         // har lästs in efter en periods slut (se `statement_problems`).
         if rows.is_empty() {
-            return Ok(BankImport { new: 0, existing });
+            return Ok(BankImport {
+                new: 0,
+                existing,
+                in_closed_period: 0,
+            });
         }
         let first = new_rows.iter().map(|r| r.booking_date).min();
         let last = new_rows.iter().map(|r| r.booking_date).max();
@@ -263,15 +281,31 @@ impl Store {
                 "forsta": first.map(|d| d.to_string()),
                 "sista": last.map(|d| d.to_string()),
                 "summa_ore": total,
+                "i_stangd_period": in_closed_period,
             }));
             Ok((
                 BankImport {
                     new: new_rows.len(),
                     existing,
+                    in_closed_period,
                 },
                 event,
             ))
         })
+    }
+
+    /// Etiketterna (bankens kontonummer eller det som gavs med
+    /// `--csv-account`) som redan inlästa rader på bokföringskontot har. Med
+    /// dem kan den som läser in räkna fram id:n som raderna fick före schema
+    /// v7, då etiketten ingick i id:t.
+    pub fn bank_account_labels(&self, account: AccountNumber) -> Result<Vec<String>> {
+        let mut stmt = self.conn().prepare(
+            "SELECT DISTINCT bankkonto FROM bankrader WHERE konto = ?1 ORDER BY bankkonto",
+        )?;
+        let labels = stmt
+            .query_map(params![i64::from(account)], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(labels)
     }
 
     /// Bankraderna i datumordning. Med `unreconciled_only` bara de som inte

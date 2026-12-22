@@ -75,6 +75,27 @@ pub struct BankRow {
     /// som redan är inläst inte läses in igen när id:t räknas på nytt sätt.
     #[serde(skip)]
     pub previous_entry_ids: Vec<String>,
+    /// Källan och bankens eget id för en rad vars id räknas ur det (Lunar,
+    /// Stripe, camt.053 med referens). Behövs för att känna igen en rad som
+    /// lästes in före schema v7 under en annan etikett, se
+    /// [`BankRow::entry_id_before_v7`].
+    #[serde(skip)]
+    pub bank_ref: Option<(String, String)>,
+}
+
+impl BankRow {
+    /// Id:t som raden fick före schema v7 om kontots etikett var `label`.
+    /// Då räknades id:t ur källan, etiketten och bankens id, så samma rad
+    /// inläst med `--csv-account 97100000001` och senare med
+    /// `--csv-account lunar` fick olika id. Den som läser in raderna kan
+    /// räkna fram id:t för varje etikett som redan finns i bokföringen.
+    pub fn entry_id_before_v7(&self, label: &str) -> Option<String> {
+        self.bank_ref.as_ref().map(|(source, bank_ref)| {
+            hex::encode(Sha256::digest(
+                format!("{source}|{label}|ref|{bank_ref}").as_bytes(),
+            ))
+        })
+    }
 }
 
 /// Ett kontoutdrag med rader och saldon.
@@ -238,6 +259,11 @@ pub(crate) fn assign_entry_ids(rows: &mut [BankRow], source: &str, bank_refs: &[
         };
         row.entry_id = digest(&basis);
         row.previous_entry_ids = previous;
+        row.bank_ref = bank_refs
+            .get(i)
+            .cloned()
+            .flatten()
+            .map(|r| (source.to_string(), r));
     }
 }
 
