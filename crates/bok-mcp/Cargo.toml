@@ -12,11 +12,12 @@ path = "src/main.rs"
 [features]
 # Kopplingen till Bokis databas. Utan den finns bara demoläget.
 default = ["store"]
-store = ["dep:bok-store", "dep:bok-archive", "dep:bok-bokslut"]
+store = ["dep:bok-store", "dep:bok-planering", "dep:bok-archive", "dep:bok-bokslut"]
 
 [dependencies]
 bok-core = { path = "../bok-core" }
 bok-store = { path = "../bok-store", optional = true }
+bok-planering = { path = "../bok-planering", optional = true }
 bok-archive = { path = "../bok-archive", optional = true }
 bok-bokslut = { path = "../bok-bokslut", optional = true }
 serde.workspace = true

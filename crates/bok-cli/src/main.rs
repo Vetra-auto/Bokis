@@ -167,6 +167,9 @@ enum Command {
     /// Uppgifter om företaget som styr datumen, var och en med källa. Ingår inte i bokföringen.
     #[command(visible_alias = "profil")]
     Profile(plan_cmd::ProfileArgs),
+    /// Egna datum att hålla reda på, även dem som agenten har föreslagit.
+    #[command(visible_alias = "bevakning")]
+    Watch(plan_cmd::WatchArgs),
     /// Det som ska göras, närmast först: sista dag, varför och lagrum.
     #[command(visible_alias = "pagang")]
     Upcoming(plan_cmd::AgendaArgs),
@@ -650,6 +653,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
         }
         Command::Profile(args) => plan_cmd::profile(&ctx, args)?,
+        Command::Watch(args) => plan_cmd::watch(&ctx, args)?,
         Command::Upcoming(args) => plan_cmd::upcoming(&ctx, args)?,
         Command::Propose(args) => propose(&ctx, args)?,
         Command::Proposals { id, all } => proposals(&ctx, id, all)?,

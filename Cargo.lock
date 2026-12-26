@@ -331,6 +331,7 @@ dependencies = [
  "bok-archive",
  "bok-bokslut",
  "bok-core",
+ "bok-planering",
  "bok-store",
  "chrono",
  "hex",

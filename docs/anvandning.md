@@ -218,7 +218,31 @@ bok pagang oppna arsstamma-2026                     # visa det igen
 - **Det som redan var försenat** när planeringen togs i bruk visas inte, utom moms. Bokis kan inte veta
   om det är gjort.
 
-Uppgifterna ligger i `planering.db` bredvid bokföringen. De är inte räkenskapsinformation: inget
+### Egna bevakningar, och agentens förslag
+
+```bash
+bok bevakning                                        # alla, närmast först
+bok bevakning lagg-till 2027-02-01 "Följ upp beslutet" --paminn 14 --anteckning "Ring om det dröjer"
+bok bevakning klar 5
+bok bevakning avvisa 5                               # inte aktuell längre
+bok bevakning oppna 5                                # visa den igen
+
+bok bevakning bekrafta 6                             # ett datum som agenten har föreslagit
+bok profil bekrafta 3                                # en uppgift som agenten har föreslagit
+bok profil avvisa 3
+```
+
+Agenten kan läsa profilen och listan, och föreslå uppgifter och bevakningar ur ett beslut eller avtal
+som du visar. Den kan inte bekräfta, ändra eller markera något klart. En föreslagen bevakning syns i
+`bok pagang`, märkt "obekräftad". En föreslagen uppgift påverkar inga datum förrän du har bekräftat
+den. Avvisar du ett förslag kan agenten inte lägga samma sak igen, utom en uppgift med en ny källa.
+Högst 50 förslag av varje sort kan vänta samtidigt.
+
+En bevakning syns i `bok pagang` när dagen ligger inom listan eller när påminnelsen har börjat, och
+den ligger kvar tills den är klar. `--paminn` är antalet dagar före, normalt 7. Bokis skickar inga
+notiser än.
+
+Uppgifterna och bevakningarna ligger i `planering.db` bredvid bokföringen. De är inte räkenskapsinformation: inget
 signeras, inget hamnar i behandlingshistoriken och de är inte med i insynen eller arkivpaketet.
 `bok kopia skapa` tar med filen. Listan är en hjälp och ersätter inte Skatteverkets besked till
 bolaget.

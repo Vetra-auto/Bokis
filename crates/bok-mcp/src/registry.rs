@@ -34,6 +34,15 @@ pub struct Operation {
     pub schema: Value,
 }
 
+/// Nycklarna i företagsprofilen, som i `bok_planering::KEYS`.
+pub const PROFILE_KEYS: &[&str] = &[
+    "momsperiod",
+    "momsmetod",
+    "arbetsgivare",
+    "preliminarskatt",
+    "f-skatt",
+];
+
 fn provenance_schema() -> Value {
     json!({
         "type": "object",
@@ -224,6 +233,63 @@ pub fn all() -> Vec<Operation> {
                 }
             }),
         },
+        Operation {
+            name: "hamta_profil",
+            description: "Hämtar företagsprofilen: momsperiod, arbetsgivare och annat som styr datumen, med källa. \
+                          Visar även förslag som inte är bekräftade och vad som saknas.",
+            role: Role::Agent,
+            risk: Risk::Read,
+            schema: json!({"type": "object", "properties": {}}),
+        },
+        Operation {
+            name: "lista_pa_gang",
+            description: "Listar det som ska göras: lagstadgade datum som Bokis räknar fram ur profilen och bokföringen, \
+                          med lagrum, och egna bevakningar. Använd datumen som de står; räkna aldrig fram lagstadgade datum själv.",
+            role: Role::Agent,
+            risk: Risk::Read,
+            schema: json!({
+                "type": "object",
+                "properties": {"dagar": {"type": "integer", "minimum": 1, "maximum": 730, "default": 120}}
+            }),
+        },
+        Operation {
+            name: "foresla_uppgift",
+            description: "Föreslår en uppgift till företagsprofilen, ur ett dokument eller en sida som användaren har visat. \
+                          Den påverkar inga datum förrän en människa har bekräftat den.",
+            role: Role::Agent,
+            risk: Risk::Propose,
+            schema: json!({
+                "type": "object",
+                "required": ["nyckel", "varde", "kalla", "harkomst"],
+                "properties": {
+                    "nyckel": {"type": "string", "enum": PROFILE_KEYS},
+                    "varde": {"type": "string", "description": "momsperiod: helar, kvartal, manad eller ingen. momsmetod: faktureringsmetoden eller bokslutsmetoden. Övriga: ja eller nej."},
+                    "galler_fran": {"type": "string", "description": "ÅÅÅÅ-MM-DD, första dagen uppgiften gäller. Utelämna den när den gäller från början."},
+                    "kalla": {"type": "string", "description": "Var uppgiften står, till exempel vilket beslut och dess datum."},
+                    "hamtad": {"type": "string", "description": "ÅÅÅÅ-MM-DD, dagen källan lästes. Utan: i dag."},
+                    "harkomst": provenance_schema()
+                }
+            }),
+        },
+        Operation {
+            name: "foresla_bevakning",
+            description: "Föreslår ett eget datum att hålla reda på, till exempel att följa upp ett beslut eller säga upp ett avtal. \
+                          Det visas som obekräftat tills en människa har bekräftat det. Föreslå inte lagstadgade datum; dem räknar Bokis fram.",
+            role: Role::Agent,
+            risk: Risk::Propose,
+            schema: json!({
+                "type": "object",
+                "required": ["datum", "rubrik", "kalla", "harkomst"],
+                "properties": {
+                    "datum": {"type": "string", "description": "ÅÅÅÅ-MM-DD, i dag eller senare."},
+                    "rubrik": {"type": "string", "maxLength": 120, "description": "Vad som ska göras, kort."},
+                    "anteckning": {"type": "string", "maxLength": 1000},
+                    "paminn_dagar_fore": {"type": "integer", "minimum": 0, "maximum": 365, "default": 7},
+                    "kalla": {"type": "string", "description": "Var datumet står, eller att användaren bad om det."},
+                    "harkomst": provenance_schema()
+                }
+            }),
+        },
         // Granskarens operationer. De finns här för att CLI och dokumentation ska
         // genereras från samma register, men MCP-servern exponerar dem aldrig.
         Operation {
@@ -246,6 +312,13 @@ pub fn all() -> Vec<Operation> {
             role: Role::Reviewer,
             risk: Risk::Post,
             schema: json!({"type": "object", "required": ["period", "signatur"], "properties": {"period": {"type": "string"}, "signatur": {"type": "string"}}}),
+        },
+        Operation {
+            name: "bekrafta_planering",
+            description: "Bekräftar eller avvisar en profiluppgift eller bevakning som agenten har föreslagit.",
+            role: Role::Reviewer,
+            risk: Risk::Propose,
+            schema: json!({"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}),
         },
         Operation {
             name: "andra_regel",
@@ -278,6 +351,7 @@ mod tests {
             "stang_period",
             "andra_regel",
             "avvisa_forslag",
+            "bekrafta_planering",
         ] {
             assert!(!ops.iter().any(|o| o.name == forbidden), "{forbidden}");
         }

@@ -242,6 +242,137 @@ pub struct AssetInfo {
     pub status: String,
 }
 
+/// En uppgift i företagsprofilen, som agenten ser den.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactInfo {
+    /// Förslagets nummer, bara för en obekräftad uppgift.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    #[serde(rename = "nyckel")]
+    pub key: String,
+    #[serde(rename = "varde")]
+    pub value: String,
+    /// Första dagen den gäller; saknas när den gäller från början.
+    #[serde(rename = "galler_fran")]
+    pub valid_from: Option<String>,
+    #[serde(rename = "kalla")]
+    pub source: String,
+    #[serde(rename = "hamtad")]
+    pub retrieved: String,
+    #[serde(rename = "bekraftad")]
+    pub confirmed: bool,
+}
+
+/// En nyckel som saknas i profilen, med de värden den kan ha.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingFact {
+    #[serde(rename = "nyckel")]
+    pub key: String,
+    #[serde(rename = "rubrik")]
+    pub title: String,
+    #[serde(rename = "varden")]
+    pub values: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileInfo {
+    #[serde(rename = "uppgifter")]
+    pub facts: Vec<FactInfo>,
+    /// Förslag som inte påverkar några datum än.
+    #[serde(rename = "obekraftade")]
+    pub proposed: Vec<FactInfo>,
+    #[serde(rename = "saknas")]
+    pub missing: Vec<MissingFact>,
+}
+
+/// Ett datum som Bokis har räknat fram ur lagen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeadlineInfo {
+    pub id: String,
+    #[serde(rename = "rubrik")]
+    pub title: String,
+    /// Dagen som står i lagen.
+    #[serde(rename = "lagens_dag")]
+    pub statutory: String,
+    /// Dagen efter helgregeln.
+    #[serde(rename = "sista_dag")]
+    pub last_day: String,
+    #[serde(rename = "forsenad")]
+    pub overdue: bool,
+    #[serde(rename = "varfor")]
+    pub reasons: Vec<String>,
+    #[serde(rename = "lagrum")]
+    pub law: String,
+    #[serde(rename = "lank")]
+    pub url: String,
+    /// Falskt när reglerna inte är kontrollerade för det året.
+    #[serde(rename = "kontrollerad")]
+    pub verified: bool,
+}
+
+/// Ett eget datum.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchInfo {
+    pub id: i64,
+    #[serde(rename = "rubrik")]
+    pub title: String,
+    #[serde(rename = "datum")]
+    pub date: String,
+    #[serde(rename = "paminn_dagar_fore")]
+    pub remind_days: u32,
+    #[serde(rename = "anteckning")]
+    pub note: String,
+    #[serde(rename = "kalla")]
+    pub source: String,
+    #[serde(rename = "forsenad")]
+    pub overdue: bool,
+    #[serde(rename = "bekraftad")]
+    pub confirmed: bool,
+}
+
+/// Det som är på gång, närmast först i varje lista.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgendaInfo {
+    #[serde(rename = "i_dag")]
+    pub today: String,
+    #[serde(rename = "till_och_med")]
+    pub until: String,
+    #[serde(rename = "lagstadgade")]
+    pub deadlines: Vec<DeadlineInfo>,
+    #[serde(rename = "bevakningar")]
+    pub watches: Vec<WatchInfo>,
+    /// Datum som inte går att räkna ut, och varför.
+    #[serde(rename = "saknas")]
+    pub missing: Vec<String>,
+}
+
+/// En profiluppgift som agenten föreslår.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FactProposal {
+    pub key: String,
+    pub value: String,
+    pub valid_from: Option<String>,
+    pub source: String,
+    /// Dagen källan lästes; i dag när den saknas.
+    pub retrieved: Option<String>,
+}
+
+/// En bevakning som agenten föreslår.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchProposal {
+    pub title: String,
+    pub date: String,
+    pub remind_days: Option<u32>,
+    pub note: String,
+    pub source: String,
+}
+
+fn no_plan<T>() -> Result<T, BackendError> {
+    Err(BackendError::Invalid(
+        "planeringen finns inte i demoläget".into(),
+    ))
+}
+
 /// Det MCP-servern får göra mot lagret. Inget här bokför.
 pub trait AgentBackend {
     fn list_documents(
@@ -297,5 +428,29 @@ pub trait AgentBackend {
         Err(BackendError::Invalid(
             "inventarieregistret finns inte i demoläget".into(),
         ))
+    }
+    /// Företagsprofilen, även det som inte är bekräftat.
+    fn profile(&self) -> Result<ProfileInfo, BackendError> {
+        no_plan()
+    }
+    /// Det som ska göras de närmaste `days` dagarna.
+    fn upcoming(&self, _days: u32) -> Result<AgendaInfo, BackendError> {
+        no_plan()
+    }
+    /// Föreslår en profiluppgift. Bara en människa kan bekräfta den, med `bok`.
+    fn propose_fact(
+        &mut self,
+        _fact: FactProposal,
+        _provenance: Provenance,
+    ) -> Result<Receipt, BackendError> {
+        no_plan()
+    }
+    /// Föreslår ett eget datum. Bara en människa kan bekräfta det, med `bok`.
+    fn propose_watch(
+        &mut self,
+        _watch: WatchProposal,
+        _provenance: Provenance,
+    ) -> Result<Receipt, BackendError> {
+        no_plan()
     }
 }

@@ -15,7 +15,8 @@ SQLite som lagring, inget grafiskt program: `bok` på kommandoraden och webbsido
 ## Nyckelprinciper
 
 - **Bara `bok-store` skriver.** Varje skrivning är en transaktion med en händelse i den hashkedjade
-  behandlingshistoriken.
+  behandlingshistoriken. Undantaget är `planering.db` (profil, bevakningar), som `bok-planering`
+  äger: den är inte räkenskapsinformation och rör aldrig bokföringen.
 - **Bokfört ändras aldrig.** Rättelser görs med en ny verifikation som pekar på den gamla. Spärrarna
   sitter i schemat (triggers), inte bara i koden.
 - **Agenten föreslår, människan godkänner.** Ett godkännande kräver en signatur med nyckeln.

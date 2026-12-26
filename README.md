@@ -60,7 +60,7 @@ telefonens uppladdning. Allt som kräver din nyckel gör du själv med `bok`.
 
 ## Bokis skills
 
-Agenten arbetar genom tolv verktyg över MCP. Claude, ChatGPT och lokala modeller kan ansluta.
+Agenten arbetar genom sexton verktyg över MCP. Claude, ChatGPT och lokala modeller kan ansluta.
 
 | Skill | Vad agenten gör |
 |-------|-----------------|
@@ -76,6 +76,10 @@ Agenten arbetar genom tolv verktyg över MCP. Claude, ChatGPT och lokala modelle
 | `flagga_underlag` | Flaggar dubbletter, privata kvitton och underlag som saknar uppgifter |
 | `lista_inventarier` | Läser inventarieregistret med bokfört värde enligt plan |
 | `foresla_avskrivningar` | Föreslår årets avskrivningar; Bokis räknar beloppen |
+| `hamta_profil` | Läser företagsprofilen: momsperiod, arbetsgivare och annat som styr datumen |
+| `lista_pa_gang` | Läser vad som ska göras och när, med lagrum; Bokis räknar datumen |
+| `foresla_uppgift` | Föreslår en uppgift till profilen, ur ett beslut som du visar |
+| `foresla_bevakning` | Föreslår ett eget datum att hålla reda på |
 
 Reglerna som agenten följer signerar du själv in. Grundreglerna, med lagrum och källor, finns i
 [`docs/regler`](docs/regler/).

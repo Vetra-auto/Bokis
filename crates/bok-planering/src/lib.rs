@@ -1,7 +1,8 @@
 //! Företagsprofilen och det som ska göras, med sista dag och lagrum.
 //!
-//! - [`PlanStore`] är `planering.db` bredvid bokföringen: profilens uppgifter
-//!   och vad som är markerat klart. Innehållet är inte räkenskapsinformation
+//! - [`PlanStore`] är `planering.db` bredvid bokföringen: profilens uppgifter,
+//!   egna bevakningar och vad som är markerat klart. Agenten kan föreslå, och en
+//!   människa bekräftar. Innehållet är inte räkenskapsinformation
 //!   och går att ändra.
 //! - [`agenda`] räknar fram datumen ur profilen och bokföringen. De sparas
 //!   aldrig, så ett nytt köp eller en ändrad uppgift slår igenom direkt.
@@ -16,12 +17,14 @@ mod books;
 mod calendar;
 mod profile;
 mod store;
+mod watch;
 
 pub use agenda::{Agenda, Deadline, Kind, VERIFIED_THROUGH, agenda};
 pub use books::BookFacts;
 pub use calendar::{is_working_day, next_working_day, weekday};
 pub use profile::{Fact, KEYS, KeyDef, Profile, key_def};
 pub use store::{NewFact, PLAN_DB_NAME, PlanStore, beside};
+pub use watch::{Added, DEFAULT_REMIND_DAYS, MAX_OPEN_PROPOSALS, NewWatch, ProposedFact, Watch};
 
 /// Fel i planeringen.
 #[derive(Debug, thiserror::Error)]

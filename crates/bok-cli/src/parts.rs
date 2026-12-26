@@ -265,7 +265,7 @@ pub fn backup(ctx: &Ctx, cmd: BackupCmd) -> Result<()> {
                 report.database.size, report.documents_copied, report.documents_existing
             );
             if report.plan.is_some() {
-                println!("Planeringen (profilen och det som är klart) är med.");
+                println!("Planeringen (profilen, bevakningarna och det som är klart) är med.");
             }
             println!("Manifestets SHA-256: {}", report.manifest_sha256);
             match store.fiscal_year_for_date(store.today())? {

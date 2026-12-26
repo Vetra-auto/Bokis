@@ -1514,3 +1514,107 @@ fn the_profile_and_the_agenda_live_beside_the_books() {
     );
     assert!(env.ok(&["verifiera"]).contains("Bokföringen är intakt"));
 }
+
+#[test]
+fn watches_are_added_confirmed_and_finished() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let day = |n: u64| {
+        chrono::Local::now()
+            .date_naive()
+            .checked_add_days(chrono::Days::new(n))
+            .unwrap()
+            .to_string()
+    };
+    let (soon, far, past) = (day(30), day(300), "2020-01-01");
+    assert!(env.ok(&["bevakning"]).contains("Inga bevakningar"));
+    env.ok(&[
+        "bevakning",
+        "lagg-till",
+        &soon,
+        "Följ upp beslutet",
+        "--paminn",
+        "14",
+    ]);
+    env.ok(&["bevakning", "lagg-till", &far, "Säg upp avtalet"]);
+    env.fails(&["bevakning", "lagg-till", past, "För sent"]);
+
+    let out = env.ok(&["pagang"]);
+    let (now, later) = out.split_once("Senare").unwrap();
+    assert!(
+        now.contains("Följ upp beslutet") && now.contains("bok bevakning klar 1"),
+        "{out}"
+    );
+    assert!(later.contains("Säg upp avtalet"), "{out}");
+
+    // Det agenten föreslår syns som obekräftat och bekräftas här.
+    let today = chrono::Local::now().date_naive();
+    let agent = bok_store::Actor::agent("testmodell");
+    let mut plan = bok_planering::PlanStore::open(&env.path("data/planering.db"))
+        .unwrap()
+        .unwrap();
+    let w = plan
+        .add_watch(
+            &bok_planering::NewWatch {
+                title: "Kontrollera registreringen",
+                date: soon.parse().unwrap(),
+                remind_days: 7,
+                note: "",
+                source: "Beslutet",
+                rationale: "Står i beslutet.",
+            },
+            &agent,
+            today,
+        )
+        .unwrap();
+    let f = plan
+        .propose_fact(
+            &bok_planering::NewFact {
+                key: "arbetsgivare",
+                value: "ja",
+                valid_from: None,
+                source: "Beslutet",
+                retrieved: today,
+            },
+            "Står i beslutet.",
+            &agent,
+            today,
+        )
+        .unwrap();
+    drop(plan);
+    let out = env.ok(&["pagang"]);
+    assert!(
+        out.contains("Kontrollera registreringen (obekräftad)"),
+        "{out}"
+    );
+    assert!(out.contains("1 uppgift i profilen väntar"), "{out}");
+    assert!(out.contains("arbetsgivare saknas i profilen"), "{out}");
+    let out = env.ok(&["profil"]);
+    assert!(
+        out.contains("Obekräftat") && out.contains("testmodell"),
+        "{out}"
+    );
+
+    env.ok(&["bevakning", "bekrafta", &w.id.to_string()]);
+    env.ok(&["profil", "bekrafta", &f.id.to_string()]);
+    env.fails(&["profil", "avvisa", &f.id.to_string()]);
+    let out = env.ok(&["pagang"]);
+    assert!(
+        !out.contains("obekräftad") && !out.contains("väntar"),
+        "{out}"
+    );
+    assert!(!out.contains("arbetsgivare saknas"), "{out}");
+
+    env.ok(&["bevakning", "klar", "1"]);
+    env.ok(&["bevakning", "avvisa", "2"]);
+    let out = env.ok(&["bevakning"]);
+    assert!(
+        !out.contains("Följ upp") && !out.contains("Säg upp"),
+        "{out}"
+    );
+    env.ok(&["bevakning", "oppna", "1"]);
+    assert!(env.ok(&["bevakning"]).contains("Följ upp beslutet"));
+}

@@ -729,6 +729,7 @@ mod tests {
                     source: "test".into(),
                     retrieved: d("2026-12-01"),
                     added_by: "test".into(),
+                    proposed_by: None,
                 })
                 .collect(),
         }

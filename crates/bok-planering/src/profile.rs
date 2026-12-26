@@ -58,7 +58,10 @@ pub struct Fact {
     pub source: String,
     /// Dagen då uppgiften lästes i källan.
     pub retrieved: NaiveDate,
+    /// Den som lade in eller bekräftade uppgiften.
     pub added_by: String,
+    /// Agenten som föreslog den, om det var en agent.
+    pub proposed_by: Option<String>,
 }
 
 /// Uppgifterna, sorterade efter nyckel och dag.

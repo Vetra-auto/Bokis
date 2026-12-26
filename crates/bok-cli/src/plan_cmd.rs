@@ -1,5 +1,7 @@
-//! `bok profil` och `bok pagang`: uppgifter om företaget och det som ska
-//! göras, med sista dag och lagrum.
+//! `bok profil`, `bok bevakning` och `bok pagang`: uppgifter om företaget, egna
+//! datum och det som ska göras, med sista dag och lagrum.
+//!
+//! Agenten kan föreslå uppgifter och bevakningar. De bekräftas här.
 //!
 //! Båda ligger i `planering.db` bredvid bokföringen och är inte
 //! räkenskapsinformation. Bokföringen läses men ändras aldrig härifrån, och
@@ -12,8 +14,8 @@ use chrono::{Days, NaiveDate};
 use clap::{Args, Subcommand};
 
 use bok_planering::{
-    Agenda, Deadline, KEYS, Kind, NewFact, PlanStore, Profile, VERIFIED_THROUGH, agenda, beside,
-    is_working_day, key_def, weekday,
+    Agenda, DEFAULT_REMIND_DAYS, Deadline, KEYS, Kind, NewFact, NewWatch, PlanStore, Profile,
+    ProposedFact, VERIFIED_THROUGH, Watch, agenda, beside, is_working_day, key_def, weekday,
 };
 use bok_store::Store;
 
@@ -52,6 +54,53 @@ pub enum ProfileCmd {
         #[arg(long, visible_alias = "fran")]
         from: Option<String>,
     },
+    /// Bekräftar en uppgift som agenten har föreslagit.
+    #[command(visible_alias = "bekrafta")]
+    Confirm { id: i64 },
+    /// Avvisar en uppgift som agenten har föreslagit.
+    #[command(visible_alias = "avvisa")]
+    Reject { id: i64 },
+}
+
+#[derive(Args)]
+pub struct WatchArgs {
+    #[command(subcommand)]
+    command: Option<WatchCmd>,
+}
+
+#[derive(Subcommand)]
+pub enum WatchCmd {
+    /// Visar bevakningarna, närmast först.
+    #[command(visible_alias = "visa")]
+    Show,
+    /// Lägger in ett eget datum, till exempel `2027-02-01 "Följ upp beslutet"`.
+    #[command(visible_alias = "lagg-till")]
+    Add {
+        #[arg(value_name = "DATUM")]
+        date: String,
+        #[arg(value_name = "RUBRIK")]
+        title: String,
+        /// Hur många dagar före som den ska börja synas.
+        #[arg(long, visible_alias = "paminn", default_value_t = DEFAULT_REMIND_DAYS)]
+        remind: u32,
+        #[arg(long, visible_alias = "anteckning", default_value = "")]
+        note: String,
+        /// Var datumet står, om det kommer från ett dokument.
+        #[arg(long, visible_alias = "kalla", default_value = "")]
+        source: String,
+    },
+    /// Bekräftar en bevakning som agenten har föreslagit.
+    #[command(visible_alias = "bekrafta")]
+    Confirm { id: i64 },
+    /// Avvisar ett förslag, eller en bevakning som inte längre är aktuell.
+    #[command(visible_alias = "avvisa")]
+    Reject { id: i64 },
+    /// Markerar en bevakning som klar.
+    #[command(visible_alias = "klar")]
+    Done { id: i64 },
+    /// Visar en klar eller avvisad bevakning igen.
+    #[command(visible_alias = "oppna")]
+    Reopen { id: i64 },
 }
 
 #[derive(Args)]
@@ -83,11 +132,11 @@ pub fn profile(ctx: &Ctx, args: ProfileArgs) -> Result<()> {
     let path = beside(&ctx.db);
     match args.command.unwrap_or(ProfileCmd::Show) {
         ProfileCmd::Show => {
-            let profile = match PlanStore::open(&path)? {
-                Some(plan) => plan.profile()?,
-                None => Profile::default(),
+            let (profile, proposed) = match PlanStore::open(&path)? {
+                Some(plan) => (plan.profile()?, plan.proposed_facts()?),
+                None => (Profile::default(), Vec::new()),
             };
-            show_profile(&store, &profile)?;
+            show_profile(&store, &profile, &proposed)?;
         }
         ProfileCmd::Set {
             fact,
@@ -105,25 +154,146 @@ pub fn profile(ctx: &Ctx, args: ProfileArgs) -> Result<()> {
                 bail!("uppgiften kan inte vara hämtad {retrieved}, som är efter i dag");
             }
             let from = from.as_deref().map(input::parse_date).transpose()?;
-            PlanStore::open_or_create(&path, today)?.set_fact(&NewFact {
-                key: &fact,
-                value: &value,
-                valid_from: from,
-                source: &source,
-                retrieved,
-                added_by: &ctx.user,
-            })?;
+            PlanStore::open_or_create(&path, today)?.set_fact(
+                &NewFact {
+                    key: &fact,
+                    value: &value,
+                    valid_from: from,
+                    source: &source,
+                    retrieved,
+                },
+                &ctx.actor(),
+            )?;
             println!(
                 "{fact} är {value}{}.",
                 from.map(|d| format!(" från och med {d}"))
                     .unwrap_or_default()
             );
         }
+        ProfileCmd::Confirm { id } => {
+            let f = existing(ctx)?.confirm_fact(id, &ctx.actor(), store.today())?;
+            println!("{} är {} i profilen.", f.key, f.value);
+        }
+        ProfileCmd::Reject { id } => {
+            let f = existing(ctx)?.reject_fact(id, &ctx.actor(), store.today())?;
+            println!("Förslaget {} {} är avvisat.", f.key, f.value);
+        }
     }
     Ok(())
 }
 
-fn show_profile(store: &Store, profile: &Profile) -> Result<()> {
+/// Planeringen, som måste finnas för att det ska finnas något att besluta om.
+fn existing(ctx: &Ctx) -> Result<PlanStore> {
+    PlanStore::open(&beside(&ctx.db))?.context("planeringen är tom")
+}
+
+pub fn watch(ctx: &Ctx, args: WatchArgs) -> Result<()> {
+    let store = ctx.open()?;
+    let (today, me) = (store.today(), ctx.actor());
+    match args.command.unwrap_or(WatchCmd::Show) {
+        WatchCmd::Show => {
+            let watches = match PlanStore::open(&beside(&ctx.db))? {
+                Some(plan) => plan.watches()?,
+                None => Vec::new(),
+            };
+            println!("Bevakningar – {}", crate::company_line(&store)?);
+            println!();
+            if watches.is_empty() {
+                println!("Inga bevakningar.");
+            }
+            for w in &watches {
+                print_watch(w, today);
+            }
+        }
+        WatchCmd::Add {
+            date,
+            title,
+            remind,
+            note,
+            source,
+        } => {
+            let day = input::parse_date(&date)?;
+            let added = PlanStore::open_or_create(&beside(&ctx.db), today)?.add_watch(
+                &NewWatch {
+                    title: &title,
+                    date: day,
+                    remind_days: remind,
+                    note: &note,
+                    source: &source,
+                    rationale: "",
+                },
+                &me,
+                today,
+            )?;
+            if added.existed {
+                println!(
+                    "Bevakning {} med samma rubrik och datum finns redan.",
+                    added.id
+                );
+            } else {
+                println!(
+                    "Bevakning {} är inlagd för {} {day}.",
+                    added.id,
+                    weekday(day)
+                );
+            }
+        }
+        WatchCmd::Confirm { id } => {
+            let title = existing(ctx)?.confirm_watch(id, &me, today)?;
+            println!("\"{}\" är bekräftad.", render::safe(&title));
+        }
+        WatchCmd::Reject { id } => {
+            let title = existing(ctx)?.reject_watch(id, &me, today)?;
+            println!(
+                "\"{}\" är avvisad och visas inte mer.",
+                render::safe(&title)
+            );
+        }
+        WatchCmd::Done { id } => {
+            let title = existing(ctx)?.finish_watch(id, &me, today)?;
+            println!("\"{}\" är klar.", render::safe(&title));
+        }
+        WatchCmd::Reopen { id } => {
+            let title = existing(ctx)?.reopen_watch(id, &me, today)?;
+            println!("\"{}\" visas igen.", render::safe(&title));
+        }
+    }
+    Ok(())
+}
+
+fn print_watch(w: &Watch, today: NaiveDate) {
+    println!(
+        "{} {}, {}: {}{}",
+        w.date,
+        weekday(w.date),
+        distance(w.date, w.date, today),
+        render::safe(&w.title),
+        if w.confirmed { "" } else { " (obekräftad)" }
+    );
+    if !w.note.is_empty() {
+        println!("    {}", render::safe(&w.note));
+    }
+    if !w.source.is_empty() {
+        println!("    Källa: {}", render::safe(&w.source));
+    }
+    if w.confirmed {
+        println!("    Klart: bok bevakning klar {}", w.id);
+    } else {
+        println!(
+            "    Föreslagen av {} {}: {}",
+            render::safe(&w.added_by),
+            w.added,
+            render::safe(&w.rationale)
+        );
+        println!(
+            "    Bekräfta: bok bevakning bekrafta {0}   Avvisa: bok bevakning avvisa {0}",
+            w.id
+        );
+    }
+    println!();
+}
+
+fn show_profile(store: &Store, profile: &Profile, proposed: &[ProposedFact]) -> Result<()> {
     println!("Profil – {}", crate::company_line(store)?);
     println!();
     for f in &profile.facts {
@@ -139,11 +309,23 @@ fn show_profile(store: &Store, profile: &Profile) -> Result<()> {
             f.retrieved,
             render::safe(&f.added_by)
         );
+        if let Some(agent) = &f.proposed_by {
+            println!("    Föreslagen av {}", render::safe(agent));
+        }
+    }
+    if !proposed.is_empty() {
+        if !profile.facts.is_empty() {
+            println!();
+        }
+        println!("Obekräftat, påverkar inga datum än:");
+        for f in proposed {
+            print_proposed(f, profile);
+        }
     }
     let missing: Vec<&bok_planering::KeyDef> =
         KEYS.iter().filter(|k| !profile.has(k.key)).collect();
     if !missing.is_empty() {
-        if !profile.facts.is_empty() {
+        if !profile.facts.is_empty() || !proposed.is_empty() {
             println!();
         }
         println!("Saknas:");
@@ -153,6 +335,33 @@ fn show_profile(store: &Store, profile: &Profile) -> Result<()> {
         println!("Lägg in med: bok profil satt <nyckel> <värde> --kalla \"<var det står>\"");
     }
     Ok(())
+}
+
+fn print_proposed(f: &ProposedFact, profile: &Profile) {
+    let title = key_def(&f.key).map_or(f.key.as_str(), |k| k.title);
+    let from = f
+        .valid_from
+        .map(|d| format!(", från och med {d}"))
+        .unwrap_or_default();
+    println!("  {title}: {}{from}", render::safe(&f.value));
+    if let Some(now) = profile
+        .facts
+        .iter()
+        .find(|n| n.key == f.key && n.valid_from == f.valid_from)
+    {
+        println!("    Ersätter: {}", render::safe(&now.value));
+    }
+    println!("    {}, hämtad {}", render::safe(&f.source), f.retrieved);
+    println!(
+        "    Föreslagen av {} {}: {}",
+        render::safe(&f.proposed_by),
+        f.proposed,
+        render::safe(&f.rationale)
+    );
+    println!(
+        "    Bekräfta: bok profil bekrafta {0}   Avvisa: bok profil avvisa {0}",
+        f.id
+    );
 }
 
 /// Planeringen som den är nu: profilen, det som är klart och dagen den
@@ -183,7 +392,17 @@ pub fn upcoming(ctx: &Ctx, args: AgendaArgs) -> Result<()> {
                 crate::company_line(&store)?
             );
             println!();
-            print_agenda(&all, today, until);
+            let (watches, waiting) = match PlanStore::open(&beside(&ctx.db))? {
+                Some(plan) => (plan.watches()?, plan.proposed_facts()?.len()),
+                None => (Vec::new(), 0),
+            };
+            print_agenda(&all, &watches, today, until);
+            if waiting > 0 {
+                println!(
+                    "OBS: {waiting} {} i profilen väntar på att bekräftas (bok profil).",
+                    if waiting == 1 { "uppgift" } else { "uppgifter" }
+                );
+            }
         }
         Some(AgendaCmd::Done { id, date }) => {
             let day = match date {
@@ -214,14 +433,18 @@ pub fn upcoming(ctx: &Ctx, args: AgendaArgs) -> Result<()> {
                     item.period.1
                 );
             }
-            PlanStore::open_or_create(&beside(&ctx.db), today)?.mark_done(&id, day, &ctx.user)?;
+            PlanStore::open_or_create(&beside(&ctx.db), today)?.mark_done(
+                &id,
+                day,
+                &ctx.actor(),
+            )?;
             println!("{} är markerad klar {day}.", item.title);
         }
         Some(AgendaCmd::Reopen { id }) => {
             let Some(mut plan) = PlanStore::open(&beside(&ctx.db))? else {
                 bail!("inget är markerat klart");
             };
-            plan.reopen(&id)?;
+            plan.reopen(&id, &ctx.actor())?;
             println!("{id} visas igen.");
         }
     }
@@ -240,10 +463,10 @@ fn vat_period_arg(item: &Deadline) -> String {
 }
 
 /// "om 3 dagar", "i dag" eller "försenad 2 dagar".
-fn distance(item: &Deadline, today: NaiveDate) -> String {
+fn distance(due: NaiveDate, last_day: NaiveDate, today: NaiveDate) -> String {
     let days = |n: i64| if n == 1 { "dag" } else { "dagar" };
-    let left = (item.statutory - today).num_days();
-    let late = (today - item.last_day).num_days();
+    let left = (due - today).num_days();
+    let late = (today - last_day).num_days();
     if late > 0 {
         format!("FÖRSENAD {late} {}", days(late))
     } else if left > 0 {
@@ -253,19 +476,25 @@ fn distance(item: &Deadline, today: NaiveDate) -> String {
     }
 }
 
-fn print_agenda(all: &Agenda, today: NaiveDate, until: NaiveDate) {
+fn print_agenda(all: &Agenda, watches: &[Watch], today: NaiveDate, until: NaiveDate) {
     let (near, later): (Vec<&Deadline>, Vec<&Deadline>) =
         all.items.iter().partition(|i| i.statutory <= until);
-    if near.is_empty() {
+    let (soon, distant): (Vec<&Watch>, Vec<&Watch>) =
+        watches.iter().partition(|w| w.shown(today, until));
+    if near.is_empty() && soon.is_empty() {
         println!("Inget i listan.");
         println!();
     }
+    let mut soon = soon.into_iter().peekable();
     for item in near {
+        while let Some(w) = soon.next_if(|w| w.date <= item.statutory) {
+            print_watch(w, today);
+        }
         println!(
             "{} {}, {}: {}",
             item.statutory,
             weekday(item.statutory),
-            distance(item, today),
+            distance(item.statutory, item.last_day, today),
             item.title
         );
         if item.last_day != item.statutory {
@@ -297,10 +526,22 @@ fn print_agenda(all: &Agenda, today: NaiveDate, until: NaiveDate) {
         }
         println!();
     }
+    for w in soon {
+        print_watch(w, today);
+    }
+    let mut later: Vec<(NaiveDate, String)> = later
+        .iter()
+        .map(|i| (i.statutory, i.title.clone()))
+        .chain(distant.iter().map(|w| {
+            let mark = if w.confirmed { "" } else { " (obekräftad)" };
+            (w.date, format!("{}{mark}", render::safe(&w.title)))
+        }))
+        .collect();
+    later.sort();
     if !later.is_empty() {
         println!("Senare (visa mer med --dagar):");
-        for item in later.iter().take(6) {
-            println!("  {}  {}", item.statutory, item.title);
+        for (day, title) in later.iter().take(6) {
+            println!("  {day}  {title}");
         }
         if later.len() > 6 {
             println!("  och {} till", later.len() - 6);

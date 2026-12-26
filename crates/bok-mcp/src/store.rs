@@ -13,21 +13,28 @@
 //! Bankrader och matchning: agenten ser raderna som inte är avstämda och kan
 //! föreslå vad de motsvarar, men avstämningen görs av granskaren.
 //!
+//! Profilen och bevakningarna ligger i `planering.db` (`bok-planering`). Agenten
+//! läser dem och lägger förslag; lagret där vägrar allt annat från en agent.
+//!
 //! Frågor och flaggor blir ärenden som granskaren besvarar. En agent ändrar
 //! aldrig själv ett underlags status, eftersom den då skulle kunna gömma
 //! underlag; det gör bara granskarens svar på en flagga.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bok_archive::{media, Archive, ArchiveError};
+use bok_planering::{
+    agenda, beside, Fact, NewFact, NewWatch, PlanError, PlanStore, Profile, DEFAULT_REMIND_DAYS,
+    KEYS,
+};
 use bok_store::bok_core::voucher::{Counterparty as CoreCounterparty, Line};
 use bok_store::bok_core::{AccountNumber, Money, Series, VoucherRef};
 use bok_store::{
     Actor, AttachmentRow, CaseKind, NewCase, NewMatchSuggestion, NewProposal, ProposalCounterparty,
     Provenance as StoreProvenance, RuleRow, Store, StoreError, SuggestedMatch,
 };
-use chrono::NaiveDate;
+use chrono::{Days, NaiveDate};
 
 use crate::backend::*;
 
@@ -35,6 +42,8 @@ use crate::backend::*;
 pub struct StoreBackend {
     store: Store,
     archive: Archive,
+    /// `planering.db`, som kan saknas tills något har lagts in.
+    plan: PathBuf,
 }
 
 /// Arkivet ligger bredvid databasen, i katalogen `underlag`, som för `bok`.
@@ -58,6 +67,19 @@ fn store_err(e: StoreError) -> BackendError {
         | StoreError::NewerSchema { .. } => BackendError::Internal(e.to_string()),
         other => BackendError::Invalid(other.to_string()),
     }
+}
+
+fn plan_err(e: PlanError) -> BackendError {
+    match e {
+        PlanError::Invalid(text) => BackendError::Invalid(text),
+        PlanError::Books(e) => store_err(e),
+        other => BackendError::Internal(other.to_string()),
+    }
+}
+
+fn parse_day(what: &str, text: &str) -> Result<NaiveDate, BackendError> {
+    NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d")
+        .map_err(|_| BackendError::Invalid(format!("{what} ska vara ett datum, ÅÅÅÅ-MM-DD")))
 }
 
 fn archive_err(id: i64, e: ArchiveError) -> BackendError {
@@ -141,8 +163,13 @@ fn to_proposal_line(l: &Line) -> ProposalLine {
 }
 
 impl StoreBackend {
-    pub fn new(store: Store, archive: Archive) -> Self {
-        Self { store, archive }
+    /// `db` är databasens sökväg; planeringen ligger bredvid den.
+    pub fn new(store: Store, archive: Archive, db: &Path) -> Self {
+        Self {
+            store,
+            archive,
+            plan: beside(db),
+        }
     }
 
     /// Öppnar databasen och arkivet bredvid den. Skapar aldrig en databas.
@@ -150,7 +177,7 @@ impl StoreBackend {
         let store = Store::open(db, program_version).map_err(store_err)?;
         let archive =
             Archive::open(archive_beside(db)).map_err(|e| BackendError::Internal(e.to_string()))?;
-        Ok(Self::new(store, archive))
+        Ok(Self::new(store, archive, db))
     }
 
     pub fn store(&self) -> &Store {
@@ -681,6 +708,171 @@ impl AgentBackend for StoreBackend {
             warnings: proposed.notes,
         })
     }
+
+    fn profile(&self) -> Result<ProfileInfo, BackendError> {
+        let (profile, proposed) = match PlanStore::open(&self.plan).map_err(plan_err)? {
+            Some(plan) => (
+                plan.profile().map_err(plan_err)?,
+                plan.proposed_facts().map_err(plan_err)?,
+            ),
+            None => (Profile::default(), Vec::new()),
+        };
+        Ok(ProfileInfo {
+            facts: profile
+                .facts
+                .iter()
+                .map(|f: &Fact| FactInfo {
+                    id: None,
+                    key: f.key.clone(),
+                    value: f.value.clone(),
+                    valid_from: f.valid_from.map(|d| d.to_string()),
+                    source: f.source.clone(),
+                    retrieved: f.retrieved.to_string(),
+                    confirmed: true,
+                })
+                .collect(),
+            proposed: proposed
+                .into_iter()
+                .map(|f| FactInfo {
+                    id: Some(f.id),
+                    key: f.key,
+                    value: f.value,
+                    valid_from: f.valid_from.map(|d| d.to_string()),
+                    source: f.source,
+                    retrieved: f.retrieved.to_string(),
+                    confirmed: false,
+                })
+                .collect(),
+            missing: KEYS
+                .iter()
+                .filter(|k| !profile.has(k.key))
+                .map(|k| MissingFact {
+                    key: k.key.into(),
+                    title: k.title.into(),
+                    values: k.values.iter().map(|v| v.to_string()).collect(),
+                })
+                .collect(),
+        })
+    }
+
+    fn upcoming(&self, days: u32) -> Result<AgendaInfo, BackendError> {
+        let today = self.store.today();
+        let until = today
+            .checked_add_days(Days::new(days.into()))
+            .ok_or_else(|| BackendError::Invalid("datumet är för långt fram".into()))?;
+        let (profile, done, since, watches) = match PlanStore::open(&self.plan).map_err(plan_err)? {
+            Some(plan) => (
+                plan.profile().map_err(plan_err)?,
+                plan.done().map_err(plan_err)?,
+                plan.created().map_err(plan_err)?,
+                plan.watches().map_err(plan_err)?,
+            ),
+            None => (Profile::default(), Default::default(), today, Vec::new()),
+        };
+        let found = agenda(&profile, &self.store, &done, since, today, until).map_err(plan_err)?;
+        Ok(AgendaInfo {
+            today: today.to_string(),
+            until: until.to_string(),
+            deadlines: found
+                .items
+                .into_iter()
+                .map(|d| DeadlineInfo {
+                    verified: d.verified(),
+                    overdue: d.last_day < today,
+                    statutory: d.statutory.to_string(),
+                    last_day: d.last_day.to_string(),
+                    id: d.id,
+                    title: d.title,
+                    reasons: d.reasons,
+                    law: d.law.into(),
+                    url: d.url.into(),
+                })
+                .collect(),
+            watches: watches
+                .into_iter()
+                .filter(|w| w.shown(today, until))
+                .map(|w| WatchInfo {
+                    overdue: w.date < today,
+                    id: w.id,
+                    title: w.title,
+                    date: w.date.to_string(),
+                    remind_days: w.remind_days,
+                    note: w.note,
+                    source: w.source,
+                    confirmed: w.confirmed,
+                })
+                .collect(),
+            missing: found.missing,
+        })
+    }
+
+    fn propose_fact(
+        &mut self,
+        fact: FactProposal,
+        provenance: Provenance,
+    ) -> Result<Receipt, BackendError> {
+        let today = self.store.today();
+        let valid_from = fact
+            .valid_from
+            .map(|d| parse_day("galler_fran", &d))
+            .transpose()?;
+        let retrieved = match fact.retrieved {
+            Some(d) => parse_day("hamtad", &d)?,
+            None => today,
+        };
+        let added = PlanStore::open_or_create(&self.plan, today)
+            .map_err(plan_err)?
+            .propose_fact(
+                &NewFact {
+                    key: &fact.key,
+                    value: &fact.value,
+                    valid_from,
+                    source: &fact.source,
+                    retrieved,
+                },
+                &provenance.rationale,
+                &Actor::agent(model_label(&provenance.model)),
+                today,
+            )
+            .map_err(plan_err)?;
+        Ok(plan_receipt(added))
+    }
+
+    fn propose_watch(
+        &mut self,
+        watch: WatchProposal,
+        provenance: Provenance,
+    ) -> Result<Receipt, BackendError> {
+        let today = self.store.today();
+        let date = parse_day("datum", &watch.date)?;
+        let added = PlanStore::open_or_create(&self.plan, today)
+            .map_err(plan_err)?
+            .add_watch(
+                &NewWatch {
+                    title: &watch.title,
+                    date,
+                    remind_days: watch.remind_days.unwrap_or(DEFAULT_REMIND_DAYS),
+                    note: &watch.note,
+                    source: &watch.source,
+                    rationale: &provenance.rationale,
+                },
+                &Actor::agent(model_label(&provenance.model)),
+                today,
+            )
+            .map_err(plan_err)?;
+        Ok(plan_receipt(added))
+    }
+}
+
+fn plan_receipt(added: bok_planering::Added) -> Receipt {
+    Receipt {
+        id: added.id.to_string(),
+        warnings: if added.existed {
+            vec!["Samma sak fanns redan, så inget nytt lades in.".into()]
+        } else {
+            vec![]
+        },
+    }
 }
 
 #[cfg(test)]
@@ -744,7 +936,7 @@ mod tests {
         let archive = Archive::open(archive_beside(&db)).unwrap();
         Fixture {
             _dir: dir,
-            backend: StoreBackend::new(store, archive),
+            backend: StoreBackend::new(store, archive, &db),
             signer,
         }
     }
@@ -1016,6 +1208,90 @@ mod tests {
         f.backend.propose_voucher(proposal(&f, &doc), prov).unwrap();
         let actor = &f.backend.store.proposals(true).unwrap()[0].actor;
         assert_eq!(actor, "evil[1Ainjected");
+    }
+
+    #[test]
+    fn the_profile_and_watches_are_read_and_only_proposed() {
+        let mut f = fixture();
+        assert!(!f.backend.plan.exists());
+        assert_eq!(f.backend.profile().unwrap().missing.len(), KEYS.len());
+        let before = f.backend.upcoming(730).unwrap();
+        assert!(!f.backend.plan.exists(), "att läsa skapar ingen fil");
+        assert!(before.missing.iter().any(|m| m.contains("momsperiod")));
+        let events = f.backend.store.events(None).unwrap().len();
+
+        let fact = FactProposal {
+            key: "momsperiod".into(),
+            value: "helar".into(),
+            valid_from: None,
+            source: "Beslut från Skatteverket".into(),
+            retrieved: None,
+        };
+        let r = f
+            .backend
+            .propose_fact(fact.clone(), provenance("0"))
+            .unwrap();
+        assert!(r.warnings.is_empty());
+        let again = f
+            .backend
+            .propose_fact(fact.clone(), provenance("0"))
+            .unwrap();
+        assert_eq!((again.id, again.warnings.len()), (r.id.clone(), 1));
+        let p = f.backend.profile().unwrap();
+        assert!(p.facts.is_empty());
+        assert!(!p.proposed[0].confirmed);
+        // Ett obekräftat förslag ändrar inga datum.
+        assert_eq!(f.backend.upcoming(730).unwrap(), before);
+
+        let today = f.backend.store.today();
+        let mut watch = WatchProposal {
+            title: "Följ upp beslutet".into(),
+            date: today.to_string(),
+            remind_days: None,
+            note: String::new(),
+            source: "Beslut från Skatteverket".into(),
+        };
+        f.backend
+            .propose_watch(watch.clone(), provenance("0"))
+            .unwrap();
+        let listed = f.backend.upcoming(30).unwrap().watches;
+        assert_eq!(listed.len(), 1);
+        assert!(!listed[0].confirmed && !listed[0].overdue);
+        watch.date = "i morgon".into();
+        assert!(matches!(
+            f.backend.propose_watch(watch, provenance("0")),
+            Err(BackendError::Invalid(_))
+        ));
+
+        // En människa bekräftar, och då räknas datumen fram.
+        PlanStore::open(&f.backend.plan)
+            .unwrap()
+            .unwrap()
+            .confirm_fact(r.id.parse().unwrap(), &Actor::human("granskare"), today)
+            .unwrap();
+        assert!(f.backend.profile().unwrap().facts[0].confirmed);
+        let after = f.backend.upcoming(730).unwrap();
+        assert!(after.deadlines.iter().any(|d| d.id.starts_with("moms-")));
+        assert!(matches!(
+            f.backend.propose_fact(fact, provenance("0")),
+            Err(BackendError::Invalid(_))
+        ));
+        // Bokföringen är orörd.
+        assert_eq!(f.backend.store.events(None).unwrap().len(), events);
+    }
+
+    #[test]
+    fn the_registry_knows_the_profile_keys() {
+        let keys: Vec<&str> = KEYS.iter().map(|k| k.key).collect();
+        assert_eq!(keys, crate::registry::PROFILE_KEYS);
+        let ops = crate::registry::for_agent();
+        let op = ops.iter().find(|o| o.name == "foresla_uppgift").unwrap();
+        let text = op.schema["properties"]["varde"]["description"]
+            .as_str()
+            .unwrap();
+        for v in KEYS.iter().flat_map(|k| k.values) {
+            assert!(text.contains(v), "{v}");
+        }
     }
 
     #[test]

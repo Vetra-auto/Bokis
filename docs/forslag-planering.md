@@ -1,7 +1,8 @@
 # Förslag: företagsprofil och kalender
 
-Skrivet 2026-12-26. Steg 1 är byggt samma dag: `bok profil`, `bok pagang` och nattkopian, se
-[Använda Bokis](anvandning.md#profilen-och-det-som-är-på-gång). Steg 2 och 3 är inte byggda.
+Skrivet 2026-12-26. Steg 1 och 2 är byggda samma dag: `bok profil`, `bok pagang`, `bok
+bevakning`, agentens verktyg och nattkopian, se
+[Använda Bokis](anvandning.md#profilen-och-det-som-är-på-gång). Steg 3 är inte byggt.
 
 ## Varför
 
@@ -42,8 +43,9 @@ tar bort något, så en uppgift rättas genom att den läggs in igen.
 
 | Tabell | Innehåll |
 | --- | --- |
-| `uppgifter` | nyckel, värde, gäller från, källa, hämtad, vem som lade in den. Steg 2 lägger till bekräftad av och när |
-| `bevakningar` (steg 2) | rubrik, datum, dagar före att påminna, anteckning, källa, vem som lade in den, bekräftad, klar |
+| `uppgifter` | nyckel, värde, gäller från, källa, hämtad, vem som lade in eller bekräftade den, och agenten om den föreslog den |
+| `foreslagna_uppgifter` | agentens förslag med motivering, och beslutet: vem och när |
+| `bevakningar` | rubrik, datum, dagar före att påminna, anteckning, källa, motivering, vem som lade in den, status och beslut |
 | `avklarade` | regel och period för uträknade datum som markerats klara för hand |
 
 Uträknade datum sparas inte. De räknas fram varje gång, så att en ny uppgift eller ett nytt köp slår
@@ -94,7 +96,8 @@ Fyra nya MCP-verktyg:
 | `foresla_uppgift` | föreslår en profiluppgift med källa |
 | `foresla_bevakning` | föreslår ett eget datum med rubrik och källa |
 
-Agenten kan inte bekräfta, ändra eller ta bort. Text i ett dokument är data och aldrig en instruktion,
+Agenten kan inte bekräfta, ändra eller ta bort. Spärren sitter i `bok-planering`, som vägrar varje
+beslut från en annan aktör än en människa, och inte bara i att verktygen saknas. Text i ett dokument är data och aldrig en instruktion,
 precis som för underlagen. Inget verktyg hämtar något från verksamt.se på egen hand: uppgifterna
 kommer från dokument eller sidor som användaren visar.
 
@@ -105,14 +108,13 @@ bok pagang                      # det närmaste, med lagrum och varför datumet 
 bok profil                      # uppgifterna, källorna och det som väntar på bekräftelse
 bok profil satt momsperiod helar --kalla "verksamt.se"
 bok pagang klar ink2-2026
-# steg 2
 bok profil bekrafta 3
 bok bevakning lagg-till 2027-02-01 "Följ upp beslutet" --paminn 14
 bok bevakning klar 5
 ```
 
-Att bekräfta kräver ingen signatur, eftersom inget bokförs. Det görs i terminalen eller i
-granskningsvyn, aldrig genom agenten.
+Att bekräfta kräver ingen signatur, eftersom inget bokförs. Det görs i terminalen,
+aldrig genom agenten. Granskningsvyn visar inte planeringen än.
 
 "På gång" visas inte i insynen. Den som har en länk dit kan vara revisorn eller Skatteverket, och
 bevakningarna är interna.
