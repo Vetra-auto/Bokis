@@ -16,6 +16,9 @@
 //!   skriver ut. Filen sparas oförändrad i arkivet och registreras som
 //!   underlag; sedan ber man agenten bokföra det.
 //!
+//! - Kalendern prenumererar på `/kal/<länk>.ics`, som bara visar vad som är på
+//!   gång. Den länken tas fram med `bok-fjarr kalender` på samma sätt.
+//!
 //! Inget här kan bokföra. Varje bokföring signeras fortfarande med
 //! granskarens nyckel i `bok` eller granskningsvyn.
 
@@ -29,6 +32,7 @@ use bok_mcp::server::Server;
 use bok_mcp::store::StoreBackend;
 use bok_store::Store;
 
+mod feed;
 pub mod http;
 mod oauth;
 mod pages;
@@ -243,6 +247,7 @@ impl App {
             ("GET", "/stil.css") => Response::new(200, "text/css; charset=utf-8", pages::CSS),
             (_, "/") => self.start(req),
             (_, p) if p.starts_with("/in/") => self.upload(req),
+            (_, p) if p.starts_with("/kal/") => self.calendar(req),
             _ => pages::message(404, "Finns inte", "Sidan finns inte."),
         }
     }

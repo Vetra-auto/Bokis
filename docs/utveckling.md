@@ -30,8 +30,8 @@ cargo test -p bok-store                  # och så vidare, en crate i taget
 | `bok-arsredovisning` | Årsredovisningen enligt K2: uppställningarna, eget kapital ur BAS-kontona, hela kronor utan avrundningsfel, noter, förvaltningsberättelse, kontroller och HTML |
 | `bok-tidsstampel` | RFC 3161-tidsstämplar med `openssl ts`: förfrågan på en hash, en liten HTTP-klient, tolkning och verifiering mot tjänstens rot, och en testtjänst med egen rot (funktionen `test-tsa`) |
 | `bok-bokslut` | Bokslutsposterna som förslag i serie B: avskrivningar, avyttring, periodisering och bolagsskatt, och deklarationens indata ur lagret |
-| `bok-planering` | Företagsprofilen, egna bevakningar och de lagstadgade datumen: `planering.db` bredvid bokföringen, som bara den här craten skriver i, reglerna som ren logik, svenska helgdagar. Reglerna är kontrollerade till och med året i `VERIFIED_THROUGH`; läs om lagtexten och flytta fram det en gång om året |
-| `bok-fjarr` | Bokis på distans: agenten ansluter över HTTPS med OAuth och kopplingskod, och telefonen skickar kvittofoton med en personlig länk |
+| `bok-planering` | Företagsprofilen, egna bevakningar och de lagstadgade datumen, även som kalenderflöde: `planering.db` bredvid bokföringen, som bara den här craten skriver i, reglerna som ren logik, svenska helgdagar. Reglerna är kontrollerade till och med året i `VERIFIED_THROUGH`; läs om lagtexten och flytta fram det en gång om året |
+| `bok-fjarr` | Bokis på distans: agenten ansluter över HTTPS med OAuth och kopplingskod, telefonen skickar kvittofoton med en personlig länk, och kalendern prenumererar på det som är på gång med en egen |
 
 ## Hela flödet
 

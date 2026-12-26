@@ -239,8 +239,9 @@ den. Avvisar du ett förslag kan agenten inte lägga samma sak igen, utom en upp
 Högst 50 förslag av varje sort kan vänta samtidigt.
 
 En bevakning syns i `bok pagang` när dagen ligger inom listan eller när påminnelsen har börjat, och
-den ligger kvar tills den är klar. `--paminn` är antalet dagar före, normalt 7. Bokis skickar inga
-notiser än.
+den ligger kvar tills den är klar. `--paminn` är antalet dagar före, normalt 7. Vill du ha
+påminnelserna i telefonen lägger du till dem som en kalender, se
+[Bokis på distans](distans.md).
 
 Uppgifterna och bevakningarna ligger i `planering.db` bredvid bokföringen. De är inte räkenskapsinformation: inget
 signeras, inget hamnar i behandlingshistoriken och de är inte med i insynen eller arkivpaketet.

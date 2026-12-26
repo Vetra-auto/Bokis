@@ -12,6 +12,8 @@ tailscale funnel --bg 8770        # publik adress; krävs för Claude i webbläs
 bok-fjarr kod                     # kopplingskod (12 tecken) för en ny anslutning, 15 minuter och en gång
 bok-fjarr uppladdning telefon     # kod (8 tecken) som telefonen hämtar sin personliga länk med
 bok-fjarr uppladdning ipad --lank # hela länken direkt, för att skicka den på annat sätt
+bok-fjarr kalender                # kod för en länk som telefonens kalender prenumererar på
+bok-fjarr kalender dator --lank   # hela länken direkt, till exempel för Google Kalender
 bok-fjarr lista                   # anslutningar och länkar, med senaste användning
 bok-fjarr aterkalla telefon       # gäller direkt; loggas i behandlingshistoriken
 ```
@@ -29,6 +31,24 @@ Länken skapas först när koden används, så den visas aldrig på datorn. Star
 bokföring det är. Uppladdningssidan tar emot foton och PDF och sparar dem oförändrade. Den visar också vad som hänt med de senaste: om de väntar på
 agenten, om ett förslag väntar på dig, eller vilken verifikation de bokfördes som. Sedan skriver du till
 agenten, till exempel "Bokför underlag 17".
+
+**Kalendern.** Kör `bok-fjarr kalender`, öppna adressen i telefonen och skriv koden. Sidan som öppnas har
+en knapp som lägger till kalendern Bokis, och länken att klistra in om knappen inte fungerar. Kalendern
+visar det som `bok pagang` visar, ett drygt år framåt:
+
+- **Sista dagen** för det som lagen kräver, och en påminnelse 30 och 7 dagar före. Det som kommer varje
+  kvartal eller månad påminner bara 7 dagar före.
+- **Egna bevakningar** på sin dag, och en påminnelse så många dagar före som du valde. Det agenten har
+  föreslagit kommer med först när du har bekräftat det.
+- **Försenat** ligger på dagens datum tills det är markerat klart.
+
+Kalendertjänsten läser också innehållet. Därför är det bara rubriker, datum och lagrum, utan belopp,
+anteckningar, källor eller företagets namn. Rubriken på en egen bevakning syns, så skriv inget känsligt
+där. Kalendern har egna alarm klockan nio, men flera kalendrar tar bort alarm i prenumerationer; på en
+iPhone är det en inställning för prenumerationen. Hur ofta kalendern hämtar bestämmer tjänsten, så en
+ändring kan dröja. Den är en hjälp och ersätter inte `bok pagang`. Saknas en uppgift i profilen saknas
+också datumen; sidan där du lägger till kalendern säger det. Återkallar du länken slutar den svara
+direkt, men ta också bort prenumerationen i telefonen.
 
 **Säkerheten:**
 - **Nätverket.** Servern lyssnar bara på 127.0.0.1, och Tailscale sköter TLS och publiceringen.
@@ -51,6 +71,7 @@ agenten, till exempel "Bokför underlag 17".
   och syns i insynen och systemdokumentationen.
 - **Webbskydd.** Servern kontrollerar Host och Origin. Sidorna har inget JavaScript och har en CSP.
   En uppladdning tas bara emot som bild eller PDF, avgjort av innehållet, med högst 25 MB per fil.
+  En kalenderlänk kan bara läsa kalendern, aldrig skicka underlag, och skrivs inte ut i loggen.
   Länken kontrolleras innan uppladdningen läses, så den som saknar en länk får skicka högst 1 MB.
 - **Bilder till agenten.** Agenten får kvittofoton nedskalade till högst 1 568 bildpunkter och
   100 kB, med rätt orientering, eftersom ett verktygssvar i Claude får vara ungefär 150 000 tecken.

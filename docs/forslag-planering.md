@@ -1,8 +1,9 @@
 # Förslag: företagsprofil och kalender
 
-Skrivet 2026-12-26. Steg 1 och 2 är byggda samma dag: `bok profil`, `bok pagang`, `bok
-bevakning`, agentens verktyg och nattkopian, se
-[Använda Bokis](anvandning.md#profilen-och-det-som-är-på-gång). Steg 3 är inte byggt.
+Skrivet 2026-12-26. Alla tre stegen är byggda samma dag: `bok profil`, `bok pagang`, `bok
+bevakning`, agentens verktyg, nattkopian och kalenderflödet, se
+[Använda Bokis](anvandning.md#profilen-och-det-som-är-på-gång). Kalendern beskrivs i [Bokis på distans](distans.md). Den är
+inte provad i en telefons kalender än.
 
 ## Varför
 
@@ -126,8 +127,11 @@ SHA-256, på samma sätt som uppladdningslänken, och skrivs inte ut i loggen.
 
 - Flödet innehåller bara korta rubriker, till exempel "Momsdeklaration, sista dag". Det har inga
   belopp, motparter eller anteckningar, eftersom kalendertjänsten också läser det.
-- Varje datum blir två händelser: en på påminnelsedagen och en på sista dagen. Då fungerar det även i
+- Varje datum blir en händelse på sista dagen och en för varje påminnelse. Det försenade ligger på dagens
+  datum. Då fungerar det även i
   kalendrar som bortser från alarm i flöden man prenumererar på.
+- Agentens förslag kommer med först när de är bekräftade, eftersom de lämnar datorn.
+- Kalenderlänkarna har en egen lista i `fjarr.json` och kan aldrig användas för att skicka underlag.
 - Flödet räknas fram när det hämtas. Det behövs inget dagligt jobb och ingen e-post.
 
 Hur ofta telefonen hämtar flödet bestämmer kalendertjänsten. Det måste provas på riktigt innan man
@@ -148,7 +152,7 @@ Steg 1 är användbart för sig.
 
 | Fråga | Förslag |
 | --- | --- |
-| Hur långt före påminner Bokis? | 30 och 7 dagar för deklarationer och årsredovisning, 7 dagar för det månatliga |
+| Hur långt före påminner Bokis? | Avgjort: 30 och 7 dagar för det årliga, 7 dagar för det som kommer varje kvartal eller månad |
 | Räknas ruta 22, tjänster från länder utanför EU, som EU-handel för helårsmomsen? Lagen hänvisar till artikel 196, som också kan omfatta säljare utanför EU, medan Skatteverket skriver "handel med andra EU-länder". | Fråga Skatteverket. Tills dess gäller det tidigare datumet |
 | Ska en betald kundfaktura markera sin bevakning som klar? | Inte nu. Bokis har ingen kundreskontra, så det får göras för hand |
 

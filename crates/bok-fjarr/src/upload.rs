@@ -5,7 +5,7 @@
 //! förslag väntar på granskning, bokfört.
 //!
 //! Telefonen får sin länk på startsidan: den skriver koden från
-//! `bok-fjarr uppladdning`, och servern skapar länken och skickar telefonen
+//! `bok-fjarr uppladdning` (eller `kalender`, se [`crate::feed`]), och servern skapar länken och skickar telefonen
 //! dit. Ingen behöver föra över en lång adress för hand.
 
 use std::collections::HashSet;
@@ -22,8 +22,9 @@ use crate::{App, MAX_FILE};
 
 /// Vad som hände när telefonen skrev in en kod på startsidan.
 enum Redeemed {
-    /// Länken är skapad. Hemligheten finns bara i omdirigeringen.
-    Link,
+    /// Länken är skapad, och är en kalenderlänk om det är sant. Hemligheten
+    /// finns bara i omdirigeringen.
+    Link(bool),
     /// Fel kod, ingen kod eller en kod som har gått ut.
     Wrong,
     /// Namnet har hunnit få en annan länk.
@@ -81,6 +82,10 @@ fn recent_status(a: &AttachmentRow, pending: &HashSet<i64>) -> (String, bool) {
 const REDEEMED_COOKIE: &str = "bok_lank";
 const REDEEMED_COOKIE_TTL: i64 = 900;
 
+fn link_path(secret: &str, calendar: bool) -> String {
+    format!("/{}/{secret}", if calendar { "kal" } else { "in" })
+}
+
 impl App {
     /// Startsidan: formuläret för koden, och inlösen av den.
     pub(crate) fn start(&mut self, req: &Request) -> Response {
@@ -91,7 +96,7 @@ impl App {
         }
     }
 
-    /// Byter koden mot en ny uppladdningslänk. Länkens hemlighet tas fram här
+    /// Byter koden mot en ny uppladdningslänk eller kalenderlänk. Länkens hemlighet tas fram här
     /// och finns sedan bara i telefonens adressfält; tillståndet sparar bara
     /// dess SHA-256.
     fn redeem(&mut self, req: &Request) -> Response {
@@ -119,7 +124,7 @@ impl App {
                 }
                 return Redeemed::Wrong;
             }
-            let name = code.name.clone();
+            let (name, calendar) = (code.name.clone(), code.calendar);
             s.link_code = None;
             if s.link_named(&name) {
                 return Redeemed::Taken(name);
@@ -128,28 +133,37 @@ impl App {
             // samma lås, så att det aldrig finns en länk utan händelse.
             if let Err(e) = store.record_remote_access(
                 &actor,
-                "fjarr.lank.skapad",
+                if calendar {
+                    "fjarr.kalender.skapad"
+                } else {
+                    "fjarr.lank.skapad"
+                },
                 &name,
                 json!({"namn": name, "via": "kod på startsidan"}),
             ) {
                 return Redeemed::NotLogged(e.to_string());
             }
-            s.links.push(Link {
+            let list = if calendar {
+                &mut s.calendars
+            } else {
+                &mut s.links
+            };
+            list.push(Link {
                 hash: state::hash(&secret),
                 name,
                 created: now,
                 revoked: None,
                 last_used: None,
             });
-            Redeemed::Link
+            Redeemed::Link(calendar)
         });
         match outcome {
             // Kakan låter samma webbläsare komma tillbaka till sin nya länk om
             // formuläret skickas en gång till, till exempel efter ett dubbelklick
             // eller med bakåtknappen, i stället för att få ett fel. Den bär samma
             // hemlighet som adressen och gäller bara en kort stund.
-            Ok(Redeemed::Link) => Response::empty(303)
-                .with("Location", format!("/in/{secret}"))
+            Ok(Redeemed::Link(calendar)) => Response::empty(303)
+                .with("Location", link_path(&secret, calendar))
                 .with(
                     "Set-Cookie",
                     format!(
@@ -158,13 +172,13 @@ impl App {
                     ),
                 ),
             Ok(Redeemed::Wrong) => match self.redeemed_here(req) {
-                Some(secret) => Response::empty(303).with("Location", format!("/in/{secret}")),
+                Some(path) => Response::empty(303).with("Location", path),
                 None => pages::start(&self.config.origin, Some(pages::WRONG_LINK_CODE)),
             },
             Ok(Redeemed::Taken(name)) => pages::start(
                 &self.config.origin,
                 Some(&format!(
-                    "Det finns redan en uppladdningslänk som heter {name}. Återkalla den med \
+                    "Det finns redan en länk som heter {name}. Återkalla den med \
                      bok-fjarr aterkalla, eller ta fram en kod med ett annat namn."
                 )),
             ),
@@ -177,7 +191,8 @@ impl App {
         }
     }
 
-    /// Länken som den här webbläsaren nyss löste in, om den fortfarande gäller.
+    /// Sökvägen till länken som den här webbläsaren nyss löste in, om den
+    /// fortfarande gäller.
     fn redeemed_here(&self, req: &Request) -> Option<String> {
         let secret = req
             .header("Cookie")?
@@ -186,7 +201,8 @@ impl App {
             .find(|(k, _)| *k == REDEEMED_COOKIE)
             .map(|(_, v)| v.to_string())?;
         let s = self.state.read().ok()?;
-        s.link(&secret).is_some().then_some(secret)
+        let calendar = s.calendar(&secret).is_some();
+        (calendar || s.link(&secret).is_some()).then(|| link_path(&secret, calendar))
     }
 
     pub(crate) fn upload(&mut self, req: &Request) -> Response {

@@ -25,8 +25,7 @@ use std::path::{Path, PathBuf};
 
 use bok_archive::{media, Archive, ArchiveError};
 use bok_planering::{
-    agenda, beside, Fact, NewFact, NewWatch, PlanError, PlanStore, Profile, DEFAULT_REMIND_DAYS,
-    KEYS,
+    beside, Fact, NewFact, NewWatch, PlanError, PlanStore, Profile, DEFAULT_REMIND_DAYS, KEYS,
 };
 use bok_store::bok_core::voucher::{Counterparty as CoreCounterparty, Line};
 use bok_store::bok_core::{AccountNumber, Money, Series, VoucherRef};
@@ -760,16 +759,8 @@ impl AgentBackend for StoreBackend {
         let until = today
             .checked_add_days(Days::new(days.into()))
             .ok_or_else(|| BackendError::Invalid("datumet är för långt fram".into()))?;
-        let (profile, done, since, watches) = match PlanStore::open(&self.plan).map_err(plan_err)? {
-            Some(plan) => (
-                plan.profile().map_err(plan_err)?,
-                plan.done().map_err(plan_err)?,
-                plan.created().map_err(plan_err)?,
-                plan.watches().map_err(plan_err)?,
-            ),
-            None => (Profile::default(), Default::default(), today, Vec::new()),
-        };
-        let found = agenda(&profile, &self.store, &done, since, today, until).map_err(plan_err)?;
+        let (found, watches) =
+            bok_planering::upcoming(&self.plan, &self.store, today, until).map_err(plan_err)?;
         Ok(AgendaInfo {
             today: today.to_string(),
             until: until.to_string(),

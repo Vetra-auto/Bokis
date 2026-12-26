@@ -310,18 +310,21 @@ pub fn render_with(
          (PKCE) och ett godkännande med en kopplingskod som bara visas på datorn med bokföringen. En \
          anslutning får samma verktyg som agenten lokalt och kan aldrig bokföra. Underlag kan skickas \
          från en telefon med en personlig länk; de sparas oförändrade och registreras med länkens namn \
-         som avsändare. Nycklar och länkar sparas bara som SHA-256 i `fjarr.json` bredvid databasen \
+         som avsändare. En kalender kan prenumerera på vad som är på gång med en egen länk; flödet visar \
+         bara rubriker, datum och lagrum. Nycklar och länkar sparas bara som SHA-256 i `fjarr.json` bredvid databasen \
          och kan återkallas med `bok-fjarr aterkalla`."
     )?;
     writeln!(w)?;
     writeln!(
         w,
-        "Historiken visar {} godkända och {} återkallade agentanslutningar, och {} skapade och {} \
-         återkallade uppladdningslänkar.",
+        "Historiken visar {} godkända och {} återkallade agentanslutningar, {} skapade och {} \
+         återkallade uppladdningslänkar, och {} skapade och {} återkallade kalenderlänkar.",
         count("fjarr.anslutning.godkand"),
         count("fjarr.anslutning.aterkallad"),
         count("fjarr.lank.skapad"),
-        count("fjarr.lank.aterkallad")
+        count("fjarr.lank.aterkallad"),
+        count("fjarr.kalender.skapad"),
+        count("fjarr.kalender.aterkallad")
     )?;
     writeln!(w)?;
     writeln!(

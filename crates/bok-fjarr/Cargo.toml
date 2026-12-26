@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 bok-archive = { path = "../bok-archive" }
+bok-planering = { path = "../bok-planering" }
 bok-mcp = { path = "../bok-mcp" }
 bok-store = { path = "../bok-store" }
 base64.workspace = true

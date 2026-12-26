@@ -123,6 +123,8 @@ pub(crate) fn action_label(action: &str) -> &str {
         "fjarr.anslutning.aterkallad" => "Agentanslutning återkallad",
         "fjarr.lank.skapad" => "Uppladdningslänk skapad",
         "fjarr.lank.aterkallad" => "Uppladdningslänk återkallad",
+        "fjarr.kalender.skapad" => "Kalenderlänk skapad",
+        "fjarr.kalender.aterkallad" => "Kalenderlänk återkallad",
         "insyn.lank.skapad" => "Insynslänk skapad",
         "insyn.lank.aterkallad" => "Insynslänk återkallad",
         "insyn.inloggning" => "Inloggning i insynen",

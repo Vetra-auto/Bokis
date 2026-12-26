@@ -1,4 +1,4 @@
-//! Anslutningar, nycklar och uppladdningslänkar, i `fjarr.json` bredvid
+//! Anslutningar, nycklar, uppladdningslänkar och kalenderlänkar, i `fjarr.json` bredvid
 //! databasen.
 //!
 //! Det här är behörigheter, inte räkenskapsinformation: de ska kunna
@@ -71,7 +71,7 @@ pub struct Pairing {
     pub attempts: u32,
 }
 
-/// En uppladdningslänk för en telefon.
+/// En uppladdningslänk för en telefon, eller en kalenderlänk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
     pub hash: String,
@@ -91,6 +91,9 @@ pub struct LinkCode {
     pub name: String,
     pub expires: i64,
     pub attempts: u32,
+    /// Sant när koden ger en kalenderlänk i stället för en uppladdningslänk.
+    #[serde(default)]
+    pub calendar: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +109,10 @@ pub struct State {
     pub pairing: Option<Pairing>,
     #[serde(default)]
     pub links: Vec<Link>,
+    /// Kalenderlänkarna. De har en egen lista, så att de aldrig kan tas för
+    /// uppladdningslänkar, inte heller av en äldre version av programmet.
+    #[serde(default)]
+    pub calendars: Vec<Link>,
     /// Koden som telefonen hämtar sin länk med. Högst en åt gången.
     #[serde(default)]
     pub link_code: Option<LinkCode>,
@@ -233,11 +240,28 @@ impl State {
             .find(|l| l.hash == h && l.revoked.is_none())
     }
 
-    /// Finns det en giltig länk med det här namnet? Versaler och gemener
-    /// räknas som samma.
+    /// En giltig kalenderlänk.
+    pub fn calendar(&self, secret: &str) -> Option<&Link> {
+        let h = hash(secret);
+        self.calendars
+            .iter()
+            .find(|l| l.hash == h && l.revoked.is_none())
+    }
+
+    pub fn calendar_mut(&mut self, secret: &str) -> Option<&mut Link> {
+        let h = hash(secret);
+        self.calendars
+            .iter_mut()
+            .find(|l| l.hash == h && l.revoked.is_none())
+    }
+
+    /// Finns det en giltig länk med det här namnet, av något slag? Versaler
+    /// och gemener räknas som samma. Namnen är unika över båda slagen, så att
+    /// en länk går att återkalla med bara namnet.
     pub fn link_named(&self, name: &str) -> bool {
         self.links
             .iter()
+            .chain(&self.calendars)
             .any(|l| l.revoked.is_none() && l.name.eq_ignore_ascii_case(name))
     }
 }

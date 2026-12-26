@@ -6,6 +6,7 @@
 
 use crate::http::Response;
 use crate::oauth::{redirect_host, Authorize};
+use crate::Config;
 
 pub(crate) const CSS: &str = r#":root {
   --papper: #FBFCF8;
@@ -35,7 +36,7 @@ label { display: block; font-weight: 600; margin-bottom: .3rem; }
 input[type=text] { box-sizing: border-box; width: 100%; font: 1.5rem/1.2 var(--mono); letter-spacing: .12em; padding: .55rem .7rem; border: 1px solid var(--linje); border-radius: 6px; background: #fff; color: var(--blck); text-transform: uppercase; }
 input[type=file] { box-sizing: border-box; width: 100%; font: inherit; padding: .9rem; border: 1px dashed var(--linje); border-radius: 8px; background: #fff; }
 input[type=file]::file-selector-button { font: inherit; margin-right: .8rem; padding: .45rem .8rem; border: 1px solid var(--linje); border-radius: 6px; background: var(--papper); color: var(--blck); }
-button { display: block; width: 100%; margin-top: 1.1rem; padding: .85rem 1rem; font: 600 1.05rem/1.2 var(--serif); color: #fff; background: var(--stampel); border: 0; border-radius: 8px; cursor: pointer; }
+button, a.knapp { display: block; box-sizing: border-box; text-align: center; text-decoration: none; width: 100%; margin-top: 1.1rem; padding: .85rem 1rem; font: 600 1.05rem/1.2 var(--serif); color: #fff; background: var(--stampel); border: 0; border-radius: 8px; cursor: pointer; }
 .fel { color: var(--rod); border-left: 3px solid var(--rod); padding: .2rem 0 .2rem .8rem; margin: .8rem 0 0; }
 .kvitto { border: 2px solid var(--stampel); border-radius: 6px; padding: .9rem 1.1rem; margin: 1.2rem 0; }
 .kvitto p { margin: 0 0 .4rem; }
@@ -114,10 +115,57 @@ pub(crate) fn link_gone() -> Response {
     )
 }
 
+/// Svaret när en kalenderlänk är okänd eller återkallad.
+pub(crate) fn calendar_gone() -> Response {
+    message(
+        404,
+        "Länken gäller inte",
+        "Kalenderlänken är okänd eller återkallad. Ta fram en ny med bok-fjarr kalender \
+         på datorn med bokföringen.",
+    )
+}
+
+/// Sidan där telefonen lägger till kalendern. `missing` är datum som inte går
+/// att räkna ut; de saknas i kalendern, så sidan måste säga det.
+pub(crate) fn calendar(config: &Config, secret: &str, missing: &[String]) -> Response {
+    let https = format!("{}/kal/{secret}.ics", config.origin);
+    let webcal = format!("webcal://{}/kal/{secret}.ics", config.public_host());
+    let mut gaps = String::new();
+    if !missing.is_empty() {
+        gaps.push_str(
+            "<div class=\"fel\" role=\"status\">\n<p>Alla datum kommer inte med i kalendern:</p>\n<ul class=\"ratt\">\n",
+        );
+        for m in missing {
+            gaps.push_str(&format!("<li>{}</li>\n", esc(m)));
+        }
+        gaps.push_str(
+            "</ul>\n<p>Lägg in uppgifterna med <code>bok profil satt</code>.</p>\n</div>\n",
+        );
+    }
+    let body = format!(
+        "<p class=\"avsandare\">Bokis</p>\n\
+         <h1>Lägg till i kalendern</h1>\n\
+         <p>Telefonens kalender hämtar det som ska göras, med en påminnelse före. När något är klart, \
+         eller ett datum ändras, följer kalendern med nästa gång den hämtar.</p>\n{gaps}\
+         <p><a class=\"knapp\" href=\"{webcal}\">Prenumerera på kalendern</a></p>\n\
+         <h2>Om knappen inte fungerar</h2>\n\
+         <p>Lägg till en kalender från en webbadress i kalenderappen, och klistra in:</p>\n\
+         <p><code>{https}</code></p>\n\
+         <p>I Google Kalender görs det på datorn, under Andra kalendrar och Från webbadress.</p>\n\
+         <h2>Bra att veta</h2>\n\
+         <p class=\"tyst\">Kalendern visar rubriker, datum och lagrum, men inga belopp eller \
+         anteckningar. Kalendertjänsten bestämmer hur ofta den hämtar, så en ändring kan dröja. \
+         Länken är personlig: den som har den kan läsa kalendern men inget annat.</p>\n",
+        webcal = esc(&webcal),
+        https = esc(&https),
+    );
+    page(200, "Lägg till i kalendern", &body, None)
+}
+
 /// Svaret på fel kod, ingen kod och en kod som har gått ut. Det är detsamma
 /// i alla tre fallen, så att sidan inte avslöjar om en kod väntar.
 pub(crate) const WRONG_LINK_CODE: &str = "Koden stämmer inte eller gäller inte längre. \
-     Kontrollera den och försök igen, eller ta fram en ny med bok-fjarr uppladdning.";
+     Kontrollera den och försök igen, eller ta fram en ny på datorn med bokföringen.";
 
 /// Svaret när en kopplingskod skrivs på startsidan.
 pub(crate) const PAIRING_CODE_ON_START: &str = "Det här är en kopplingskod för att ansluta en agent, \
@@ -130,7 +178,7 @@ pub(crate) const LINK_CODE_ON_CONSENT: &str = "Det här är en kod för telefone
      inte en kopplingskod. Kopplingskoden har tolv tecken och tas fram med bok-fjarr kod på datorn \
      med bokföringen.";
 
-/// Startsidan, där telefonen hämtar sin uppladdningslänk med en kod. Vem som
+/// Startsidan, där telefonen hämtar sin länk med en kod. Vem som
 /// helst kan öppna den, så den säger inget om vems bokföringen är.
 pub(crate) fn start(origin: &str, problem: Option<&str>) -> Response {
     let status = if problem.is_some() { 400 } else { 200 };
@@ -139,9 +187,10 @@ pub(crate) fn start(origin: &str, problem: Option<&str>) -> Response {
         .unwrap_or_default();
     let body = format!(
         "<p class=\"avsandare\">Bokis</p>\n\
-         <h1>Hämta uppladdningslänken</h1>\n\
-         <p>Telefonen får en egen länk för att skicka kvitton och fakturor till bokföringen. Ta fram \
-         en kod på datorn med bokföringen, till exempel med <code>bok-fjarr uppladdning telefon</code>, \
+         <h1>Hämta telefonens länk</h1>\n\
+         <p>Telefonen får en egen länk, för att skicka kvitton och fakturor till bokföringen eller för \
+         att ha viktiga datum i kalendern. Ta fram en kod på datorn med bokföringen, med \
+         <code>bok-fjarr uppladdning telefon</code> eller <code>bok-fjarr kalender</code>, \
          och skriv den här.</p>\n\
          <form method=\"post\" action=\"/\">\n\
          <label for=\"kod\">Telefonens kod</label>\n\
@@ -156,7 +205,7 @@ pub(crate) fn start(origin: &str, problem: Option<&str>) -> Response {
          på sidan som öppnas då, inte här.</p>\n",
         mcp = esc(&format!("{origin}/mcp")),
     );
-    page(status, "Hämta uppladdningslänken", &body, None)
+    page(status, "Hämta telefonens länk", &body, None)
 }
 
 /// Ursprunget i en omdirigering, för sidans CSP.

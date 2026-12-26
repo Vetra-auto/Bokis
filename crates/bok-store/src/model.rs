@@ -568,11 +568,13 @@ pub struct AccountReconciliation {
 pub const CLOCK_ACCEPTED: &str = "klocka.godtagen";
 
 /// Händelserna som `Store::record_remote_access` skriver: en agentanslutning
-/// som godkänns eller återkallas, och en uppladdningslänk som skapas eller
-/// återkallas.
-pub const REMOTE_ACCESS_ACTIONS: [&str; 4] = [
+/// som godkänns eller återkallas, och en uppladdningslänk eller
+/// kalenderlänk som skapas eller återkallas.
+pub const REMOTE_ACCESS_ACTIONS: [&str; 6] = [
     "fjarr.anslutning.godkand",
     "fjarr.anslutning.aterkallad",
     "fjarr.lank.skapad",
     "fjarr.lank.aterkallad",
+    "fjarr.kalender.skapad",
+    "fjarr.kalender.aterkallad",
 ];

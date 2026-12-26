@@ -275,6 +275,7 @@ dependencies = [
  "base64",
  "bok-archive",
  "bok-mcp",
+ "bok-planering",
  "bok-store",
  "chrono",
  "clap",

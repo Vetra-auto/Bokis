@@ -55,6 +55,8 @@ pub(crate) fn describe(req: &Request) -> String {
     let path = req.path();
     let shown = if path.starts_with("/in/") {
         "/in/…"
+    } else if path.starts_with("/kal/") {
+        "/kal/…"
     } else {
         path
     };
@@ -241,6 +243,11 @@ mod tests {
         assert_eq!(
             line,
             "POST /mcp tools/call hamta_underlag  [Claude-User/1.0]"
+        );
+        let line = describe(&req("GET", &format!("/kal/{secret}.ics"), ""));
+        assert!(
+            line.starts_with("GET /kal/…") && !line.contains(&secret),
+            "{line}"
         );
         let line = describe(&req("GET", "/oauth/authorize?code_challenge=x&state=y", ""));
         assert!(!line.contains("code_challenge") && !line.contains("state"));

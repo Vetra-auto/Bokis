@@ -133,7 +133,20 @@ impl Fixture {
                     name: name.into(),
                     expires: now + state::LINK_CODE_TTL,
                     attempts: 0,
+                    calendar: false,
                 });
+            })
+            .unwrap();
+    }
+
+    /// Som `bok-fjarr kalender <namn>`.
+    fn calendar_code(&self, name: &str, code: &str) {
+        self.link_code(name, code);
+        self.state()
+            .update(self.now(), |s| {
+                if let Some(c) = s.link_code.as_mut() {
+                    c.calendar = true;
+                }
             })
             .unwrap();
     }
@@ -1142,4 +1155,135 @@ fn a_code_typed_in_the_wrong_place_is_named_and_not_counted() {
     }
     assert_eq!(f.state().read().unwrap().pairing.unwrap().attempts, 0);
     assert_eq!(f.approve(&client, CALLBACK, "abcd efgh jklm").status, 303);
+}
+
+#[test]
+fn the_calendar_follows_the_plan_and_its_link_can_only_read() {
+    use bok_planering::{NewFact, NewWatch, PlanStore};
+    use bok_store::Actor;
+
+    let mut f = Fixture::new();
+    f.calendar_code("kalender", "7KQM-X3PD");
+    let r = f.redeem("7KQM-X3PD");
+    assert_eq!(r.status, 303, "{}", Fixture::text(&r));
+    let page = r.header("Location").unwrap().to_string();
+    let secret = page.strip_prefix("/kal/").unwrap().to_string();
+    let feed = format!("{page}.ics");
+    let kaka = r
+        .header("Set-Cookie")
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let again = f.send(
+        "POST",
+        "/",
+        &[
+            ("Content-Type", "application/x-www-form-urlencoded"),
+            ("Origin", ORIGIN),
+            ("Cookie", &kaka),
+        ],
+        b"kod=7KQM-X3PD",
+    );
+    assert_eq!(again.header("Location"), Some(page.as_str()));
+    let store = Store::open(&f.db, "test").unwrap();
+    let event = store.events(Some(1)).unwrap().remove(0);
+    assert_eq!(event.action, "fjarr.kalender.skapad");
+    // Namnet är upptaget även för en uppladdningslänk.
+    f.link_code("Kalender", "ABCD-EFGH");
+    assert!(Fixture::text(&f.redeem("ABCD-EFGH")).contains("finns redan"));
+
+    // Sidan säger vilka datum som saknas, men inte vems bokföring det är.
+    let html = Fixture::text(&f.send("GET", &page, &[], b""));
+    assert!(html.contains(&format!("webcal://{HOST}{feed}")), "{html}");
+    assert!(html.contains("Alla datum kommer inte med"), "{html}");
+    assert!(!html.contains("Fjärrbolaget"));
+
+    // En tom planering ger ett giltigt, tomt flöde och skapar ingen fil.
+    let r = f.send("GET", &feed, &[], b"");
+    assert_eq!(r.status, 200);
+    assert_eq!(
+        r.header("Content-Type"),
+        Some("text/calendar; charset=utf-8")
+    );
+    assert!(!Fixture::text(&r).contains("BEGIN:VEVENT"));
+    let plan_path = f.db.with_file_name("planering.db");
+    assert!(!plan_path.exists());
+
+    let today = store.today();
+    let day = today.checked_add_days(chrono::Days::new(20)).unwrap();
+    let human = Actor::human("granskare");
+    let mut plan = PlanStore::open_or_create(&plan_path, today).unwrap();
+    let watch = |title| NewWatch {
+        title,
+        date: day,
+        remind_days: 7,
+        note: "hemlig anteckning",
+        source: "hemlig källa",
+        rationale: "motivering",
+    };
+    let own = plan
+        .add_watch(&watch("Säg upp avtalet"), &human, today)
+        .unwrap();
+    plan.add_watch(&watch("Agentens förslag"), &Actor::agent("modell"), today)
+        .unwrap();
+    plan.set_fact(
+        &NewFact {
+            key: "momsperiod",
+            value: "helar",
+            valid_from: None,
+            source: "Beslutet",
+            retrieved: today,
+        },
+        &human,
+    )
+    .unwrap();
+    let text = Fixture::text(&f.send("GET", &feed, &[], b""));
+    assert_eq!(text.matches("BEGIN:VEVENT").count(), 2, "{text}");
+    assert!(text.contains("SUMMARY:Säg upp avtalet"));
+    assert!(
+        !text.contains("hemlig") && !text.contains("Agentens") && !text.contains("Fjärrbolaget")
+    );
+    let head = f.send("HEAD", &feed, &[], b"");
+    assert_eq!((head.status, head.body.len()), (200, 0));
+
+    // En ändring syns nästa gång kalendern hämtar.
+    plan.finish_watch(own.id, &human, today).unwrap();
+    assert!(!Fixture::text(&f.send("GET", &feed, &[], b"")).contains("BEGIN:VEVENT"));
+
+    // Kalenderlänken kan inte skicka underlag, och en uppladdningslänk ger ingen kalender.
+    assert_eq!(
+        f.send("GET", &format!("/in/{secret}"), &[], b"").status,
+        404
+    );
+    let (ct, body) = multipart(&[("IMG_1.jpg", &jpeg())]);
+    let headers = [("Content-Type", ct.as_str()), ("Origin", ORIGIN)];
+    assert_eq!(
+        f.send("POST", &format!("/in/{secret}"), &headers, &body)
+            .status,
+        404
+    );
+    assert_eq!(f.send("POST", &feed, &headers, &body).status, 405);
+    f.link_code("telefon", "WXYZ-2345");
+    let upload = f
+        .redeem("WXYZ-2345")
+        .header("Location")
+        .unwrap()
+        .to_string();
+    let as_calendar = format!("{}.ics", upload.replace("/in/", "/kal/"));
+    assert_eq!(f.send("GET", &as_calendar, &[], b"").status, 404);
+
+    // Återkallad: 404 direkt.
+    let now = f.now();
+    f.state()
+        .update(now, |s| {
+            assert!(s.calendars[0].last_used.is_some());
+            s.calendars[0].revoked = Some(now);
+        })
+        .unwrap();
+    assert_eq!(f.send("GET", &feed, &[], b"").status, 404);
+    assert_eq!(f.send("GET", &page, &[], b"").status, 404);
+    assert_eq!(f.send("GET", "/kal/", &[], b"").status, 404);
+    assert_eq!(f.send("GET", "/kal/.ics", &[], b"").status, 404);
 }
