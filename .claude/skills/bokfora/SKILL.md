@@ -24,6 +24,10 @@ Du föreslår, en människa signerar. Du bokför, stänger och rättar aldrig sj
 - **Betalt privat:** använd `agarens-utlagg`. Fråga om köpet är bolagets.
 - **Stängd period:** den öppnas aldrig. Datera i en öppen period och skriv betalningsdagen i
   beskrivningen.
+- **Rätta en rättelse (serie R):** när R-verifikationen vänds gäller originalet den rättade igen.
+  Ange därför bara det som ska ändras jämfört med originalet, inte hela den rätta konteringen, annars
+  bokförs köpet två gånger. Räkna ihop originalet, alla rättelser och förslaget per konto före
+  signeringen: bankkontot ska visa det banken drog, en gång.
 - Läs upp förslaget igen (`bok forslag`) och kontrollera det innan du lämnar över.
 
 ## Slå upp, gissa inte

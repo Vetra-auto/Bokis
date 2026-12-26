@@ -157,7 +157,7 @@ pub fn all() -> Vec<Operation> {
                     "underlag_ids": {"type": "array", "items": {"type": "string"}},
                     "bankrad_ids": {"type": "array", "items": {"type": "string"}},
                     "regel_ids": {"type": "array", "items": {"type": "string"}},
-                    "rattar": {"type": "string", "description": "Verifikation som förslaget rättar, till exempel A12, eller A12 (2025) i ett annat räkenskapsår. Originalets rader vänds automatiskt; ange de rätta raderna."},
+                    "rattar": {"type": "string", "description": "Verifikation som förslaget rättar, till exempel A12, eller A12 (2025) i ett annat räkenskapsår. Originalets rader vänds automatiskt; ange de rätta raderna. Rättar du en rättelse (serie R) gäller verifikationen den rättade igen: ange då bara ändringen mot den, annars bokförs köpet två gånger."},
                     "harkomst": provenance_schema()
                 }
             }),
