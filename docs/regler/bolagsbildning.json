@@ -1,0 +1,14 @@
+{
+  "regel": "Ett aktiebolags bokföringsskyldighet och första räkenskapsår börjar den dag Bolagsverket registrerar bolaget. Dagen står på registreringsbeviset; dagen då anmälan lämnades, avgiften betalades eller aktiekapitalet sattes in är inte räkenskapsårets början. Aktiekapitalet bokförs på bankkontot mot 2081 med insättningsdagen i beskrivningen. Utgifter för bolagsbildningen, till exempel Bolagsverkets registreringsavgift, är aldrig avdragsgilla för bolaget och bokförs på ett konto som inte är avdragsgillt (6992). Utgifter i bolagets namn för verksamheten, efter bildandet men före registreringen, är avdragsgilla enligt de vanliga reglerna. Betalade grundaren privat är det ett utlägg (regeln agarens-utlagg). Avviker räkenskapsårets början i Bokis från registreringsbeviset, säg det till granskaren, som rättar den med `bok ar ratta-start`.",
+  "lagrum": [
+    "Aktiebolagslagen (2005:551) 2 kap. 25 §",
+    "Bokföringslagen (1999:1078) 2 kap. 1 § och 3 kap. 3 §",
+    "Skatteverkets ställningstagande Utgifter innan aktiebolaget har registrerats (dnr 202 458408-17/111)"
+  ],
+  "kallor": [
+    "https://bolagsverket.se/foretag/aktiebolag/startaaktiebolag/rakenskapsarforaktiebolag.525.html",
+    "https://www4.skatteverket.se/rattsligvagledning/edition/2021.7/324674.html",
+    "https://www4.skatteverket.se/rattsligvagledning/edition/2025.2/331530.html"
+  ],
+  "kontrollerad": "2026-12-26"
+}

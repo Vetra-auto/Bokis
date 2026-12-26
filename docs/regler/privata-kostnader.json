@@ -1,5 +1,5 @@
 {
-  "regel": "Levnadskostnader, det vill säga privata kostnader, får inte dras av och ger inget momsavdrag. Exempel: körkort med behörighet A eller B och synundersökningar. Föreslå aldrig en privat kostnad som bolagets kostnad och föreslå inget momsavdrag för den. Fråga granskaren vem som betalade. Betalade personen själv är underlaget inte bolagets räkenskapsinformation. Betalade bolaget avgör granskaren hur det hanteras, till exempel att personen betalar tillbaka eller att det blir en skattepliktig förmån.",
+  "regel": "Levnadskostnader, det vill säga privata kostnader, får inte dras av och ger inget momsavdrag. Exempel: körkort med behörighet A eller B och synundersökningar. Föreslå aldrig en privat kostnad som bolagets kostnad och föreslå inget momsavdrag för den. Fråga granskaren vem som betalade. Betalade personen själv en privat kostnad är underlaget inte bolagets räkenskapsinformation; hör inköpet till bolagets verksamhet är det ett utlägg (regeln agarens-utlagg). Betalade bolaget avgör granskaren hur det hanteras, till exempel att personen betalar tillbaka eller att det blir en skattepliktig förmån.",
   "lagrum": [
     "Inkomstskattelagen (1999:1229) 9 kap. 2 §",
     "Mervärdesskattelagen (2023:200) 13 kap. 6 §"

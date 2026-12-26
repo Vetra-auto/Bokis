@@ -20,6 +20,7 @@ deklarationer och årsredovisning.
 | Företagets och motpartens identitet | Lag (1974:174) om identitetsbeteckning för juridiska personer m.fl. 4 §, folkbokföringslagen (1991:481) 18 §, lag (2022:1697) om samordningsnummer 2 kap. 8 § | `bok init`, motpartsregistret, `bok propose` och agentens förslag prövar numret: tio siffror där den sista är kontrollsiffra, personnummer för enskild firma (plustecken från det år personen fyller 100) och samordningsnummer (dagen plus 60). Lagtexterna anger inte hur kontrollsiffran räknas; Bokis använder Luhn (modulus 10, vikterna 2-1), som stämmer med Skatteverkets exempel 556000-0100. Ett utländskt nummer anges med landskod och prövas inte. | Uppfyllt för svenska nummer |
 | Obruten verifikationsserie | BFNAR 2013:2 p. 5.9 | Numret tas först när förslaget bokförs, i samma transaktion. `bok verify` letar luckor. | Uppfyllt |
 | Det bokförda går inte att radera eller ändra | BFL 5 kap. 5 §, BFNAR 2013:2 p. 2.1 och 5.4 | Databasen vägrar ändringar och raderingar (spärrar i schemat), och historiken är en hashkedja. | Uppfyllt |
+| Första räkenskapsåret börjar när bokföringsskyldigheten inträder | BFL 2 kap. 1 § och 3 kap. 3 §, ABL 2 kap. 25 § | För ett aktiebolag dagen för registreringen hos Bolagsverket. En felaktig första dag rättas med `bok ar ratta-start`, en signerad händelse med orsak; `bok verify` prövar den. Det bokförda rörs inte. |
 | Rättelse med rättelsepost i rätt period | BFL 5 kap. 5 §, BFNAR 2013:2 p. 2.17–2.18 | Rättelsen blir en ny verifikation i serie R, kopplad åt båda hållen. Är originalets period stängd bokförs rättelsen i den senaste öppna perioden i originalets räkenskapsår, annars i perioden som omfattar i dag, så att ett fel rättas i samma år. En verifikation rättas en gång (spärr i schemat sedan version 6); en felaktig rättelse rättas i sin tur. | Uppfyllt |
 | Grundbok och huvudbok | BFL 5 kap. 1 § | `bok grundbok` i registreringsordning, `bok huvudbok` per konto. | Uppfyllt |
 | Behandlingshistorik | BFL 5 kap. 11 § | Varje händelse loggas med vem, när och vad, i en kedja som `bok verify` kontrollerar. | Uppfyllt |
@@ -78,9 +79,11 @@ for f in docs/regler/*.json; do bok regel lagg-till "$(basename "$f" .json)" --f
 | `verifikation` | Vad en verifikation ska visa, och när motpart får utelämnas |
 | `momsavdrag` | Avdrag bara med faktura eller kvitto som visar momsen; förenklad faktura upp till 4 000 kr |
 | `privata-kostnader` | Inget avdrag och ingen moms; agenten frågar vem som betalade |
+| `agarens-utlagg` | Bolagets inköp som ägaren betalade privat: skuld till ägaren, bankens belopp i kronor, sent lämnade utlägg |
+| `bolagsbildning` | Första räkenskapsåret börjar vid registreringen, aktiekapitalet, och registreringsavgiften som aldrig är avdragsgill |
 | `representation` | Momsgränsen 300 kr per person, måltider ej avdragsgilla, enklare förtäring 60 kr, livsmedel 6 % från 1 april 2026 |
 | `gavor` | Högst 300 kr exklusive moms per person, inte vid helger eller högtidsdagar |
-| `omvand-betalningsskyldighet` | Konton och fält för inköp från EU, från länder utanför EU, byggtjänster och import |
+| `omvand-betalningsskyldighet` | Konton och fält för inköp från EU, från länder utanför EU, byggtjänster och import, och när säljaren ändå tagit ut moms |
 | `inventarier` | Halvt prisbasbelopp och treårsregeln för direktavdrag, annars tillgång och inventarieregistret |
 | `periodisering` | Interimskonton, K2:s gräns 7 000 kr per faktura och återkommande utgifter |
 | `bolagsskatt` | 20,6 %, avrundning till tiotal kronor, och kostnader som läggs tillbaka |

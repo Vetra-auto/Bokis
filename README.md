@@ -82,7 +82,8 @@ Agenten arbetar genom sexton verktyg över MCP. Claude, ChatGPT och lokala model
 | `foresla_bevakning` | Föreslår ett eget datum att hålla reda på |
 
 Reglerna som agenten följer signerar du själv in. Grundreglerna, med lagrum och källor, finns i
-[`docs/regler`](docs/regler/).
+[`docs/regler`](docs/regler/). En agent som arbetar i arkivet, till exempel Claude Code, får
+arbetssättet från [`.claude/skills/bokfora`](.claude/skills/bokfora/SKILL.md).
 
 ## Lagar och krav
 
@@ -125,6 +126,7 @@ Vill du hellre signera med en nyckelfil än med en YubiKey väljer du det med
 
 ## Läs mer
 
+- [Nytt aktiebolag](docs/nytt-aktiebolag.md): det som är lätt att få fel det första året
 - [Använda Bokis](docs/anvandning.md): alla kommandon, säkerhetsnivåer, bank, moms, bokslut,
   inventarier och inkomstdeklarationen (INK2 som SRU-filer)
 - [Bokis på distans](docs/distans.md): agenten i mobilen, kvittofoton och Bokis på en Raspberry Pi

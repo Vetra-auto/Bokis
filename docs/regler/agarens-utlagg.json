@@ -1,0 +1,13 @@
+{
+  "regel": "Ett inköp som hör till bolagets verksamhet men som ägaren eller en anställd betalade privat är ett utlägg: kostnaden bokförs som om bolaget hade betalat, mot en skuld till personen (för en ägare i ett litet aktiebolag BAS 2893, Skulder till närstående personer) i stället för mot bankkontot. Fråga alltid granskaren om inköpet är bolagets; gissa inte utifrån mejladress eller säljare. Underlaget är säljarens faktura eller kvitto, och vid utländsk valuta även ett utdrag som visar beloppet banken drog i kronor. Använd bankens belopp, inte en egen kurs. Är köpet från utlandet gäller omvand-betalningsskyldighet även för utlägget. Bokför utlägget så snart det är känt. Är perioden för betalningsdagen stängd dateras verifikationen den dag utlägget lämnades till bolaget, och betalningsdagen står i beskrivningen. Återbetalningen till personen är en egen verifikation: skulden debet och bankkontot kredit. Den är inte lön. Underlag går inte att ta bort: be om ett beskuret utdrag som bara visar dagen, mottagaren och beloppet, utan privat kontonummer, saldo och adress.",
+  "lagrum": [
+    "Bokföringslagen (1999:1078) 5 kap. 2, 6 och 7 §§",
+    "Inkomstskattelagen (1999:1229) 16 kap. 1 §",
+    "BAS 2026: 2893 Skulder till närstående personer, kortfristig del"
+  ],
+  "kallor": [
+    "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bokforingslag-19991078_sfs-1999-1078/",
+    "https://www.bas.se/wp-content/uploads/2026/04/BAS_kontoplan_2026_v2.pdf"
+  ],
+  "kontrollerad": "2026-12-26"
+}
