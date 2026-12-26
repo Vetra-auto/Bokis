@@ -3,7 +3,8 @@
 Skrivet 2026-12-26. Alla tre stegen är byggda samma dag: `bok profil`, `bok pagang`, `bok
 bevakning`, agentens verktyg, nattkopian och kalenderflödet, se
 [Använda Bokis](anvandning.md#profilen-och-det-som-är-på-gång). Kalendern beskrivs i [Bokis på distans](distans.md). Den är
-inte provad i en telefons kalender än.
+provad i en iPhone: en ny bevakning kom med och en klar försvann när
+kalendern hämtade igen.
 
 ## Varför
 
