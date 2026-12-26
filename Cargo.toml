@@ -21,6 +21,7 @@ members = [
     "crates/bok-arsredovisning",
     "crates/bok-tidsstampel",
     "crates/bok-sie",
+    "crates/bok-planering",
 ]
 
 [workspace.dependencies]

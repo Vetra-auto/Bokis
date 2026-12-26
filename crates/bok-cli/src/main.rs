@@ -15,6 +15,7 @@ mod input;
 mod insyn_cmd;
 mod inventory_cmd;
 mod parts;
+mod plan_cmd;
 mod render;
 mod restore_drill;
 mod rules_cmd;
@@ -163,6 +164,12 @@ enum Command {
         #[arg(long)]
         year: Option<String>,
     },
+    /// Uppgifter om företaget som styr datumen, var och en med källa. Ingår inte i bokföringen.
+    #[command(visible_alias = "profil")]
+    Profile(plan_cmd::ProfileArgs),
+    /// Det som ska göras, närmast först: sista dag, varför och lagrum.
+    #[command(visible_alias = "pagang")]
+    Upcoming(plan_cmd::AgendaArgs),
     /// Lägger ett förslag för hand. Förslaget får nummer först när det bokförs.
     #[command(visible_alias = "foresla")]
     Propose(ProposeArgs),
@@ -642,6 +649,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 );
             }
         }
+        Command::Profile(args) => plan_cmd::profile(&ctx, args)?,
+        Command::Upcoming(args) => plan_cmd::upcoming(&ctx, args)?,
         Command::Propose(args) => propose(&ctx, args)?,
         Command::Proposals { id, all } => proposals(&ctx, id, all)?,
         Command::Approve { ids } => {

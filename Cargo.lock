@@ -220,6 +220,7 @@ dependencies = [
  "bok-insyn",
  "bok-intake",
  "bok-mcp",
+ "bok-planering",
  "bok-sie",
  "bok-sru",
  "bok-store",
@@ -337,6 +338,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "bok-planering"
+version = "0.1.0"
+dependencies = [
+ "bok-store",
+ "chrono",
+ "rusqlite",
  "tempfile",
  "thiserror",
 ]

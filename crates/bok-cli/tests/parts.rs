@@ -1418,3 +1418,99 @@ fn the_tax_account_statement_is_read_against_1630() {
     let rows = env.ok(&["bank", "rader"]);
     assert!(rows.contains("Inbetalning bokförd 260710"), "{rows}");
 }
+
+#[test]
+fn the_profile_and_the_agenda_live_beside_the_books() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    env.init();
+    let year: i32 = chrono_year().parse().unwrap();
+    let plan = env.path("data/planering.db");
+
+    // Utan profil: datumen som inte beror på den, och vad som saknas. Att
+    // titta skapar ingen fil.
+    let out = env.ok(&["pagang", "--dagar", "1500"]);
+    assert!(out.contains("momsperiod saknas i profilen"), "{out}");
+    assert!(
+        out.contains(&format!("Inkomstdeklaration 2 för {year}")),
+        "{out}"
+    );
+    assert!(!out.contains("Momsdeklaration"), "{out}");
+    env.ok(&["profil"]);
+    assert!(!plan.exists());
+
+    let source = ["--kalla", "Verksamt"];
+    env.ok(&[&["profil", "satt", "momsperiod", "helar"], &source[..]].concat());
+    env.ok(&[&["profil", "satt", "arbetsgivare", "nej"], &source[..]].concat());
+    env.ok(&[&["profil", "satt", "preliminarskatt", "nej"], &source[..]].concat());
+    let e = env.fails(&[&["profil", "satt", "momsperiod", "vecka"], &source[..]].concat());
+    assert!(e.contains("helar, kvartal, manad, ingen"), "{e}");
+    env.fails(&["profil", "satt", "momsperiod", "helar"]); // källan krävs
+    let out = env.ok(&["profil"]);
+    assert!(out.contains("Redovisningsperiod för moms: helar"), "{out}");
+
+    let out = env.ok(&["pagang", "--dagar", "1500"]);
+    assert!(out.contains(&format!("{}-08-17", year + 1)), "{out}");
+    assert!(!out.contains("saknas i profilen"), "{out}");
+
+    // Momsen blir klar genom bokföringen, det andra markeras för hand.
+    let id = format!("moms-{year}");
+    let e = env.fails(&["pagang", "klar", &id]);
+    assert!(e.contains("--deklarerad"), "{e}");
+    env.ok(&["moms", &year.to_string(), "--deklarerad"]);
+    let out = env.ok(&["pagang", "--dagar", "1500"]);
+    assert!(
+        !out.contains(&format!("Momsdeklaration för {year}\n")),
+        "{out}"
+    );
+
+    let ink2 = format!("ink2-{year}");
+    env.ok(&["pagang", "klar", &ink2]);
+    let out = env.ok(&["pagang", "--dagar", "1500"]);
+    assert!(
+        !out.contains(&format!("Inkomstdeklaration 2 för {year}\n")),
+        "{out}"
+    );
+    env.fails(&["pagang", "klar", "finns-inte"]);
+    // En stämma kan inte ha hållits före årets slut.
+    env.fails(&["pagang", "klar", &format!("arsstamma-{year}")]);
+
+    // Kopian tar med planeringen och den går att läsa in.
+    let target = env.path("usb");
+    let out = env.ok(&["kopia", "skapa", target.to_str().unwrap()]);
+    assert!(out.contains("Planeringen"), "{out}");
+    let copy = std::fs::read_dir(target.join("kopior"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let new = env.path("ny");
+    let out = env.ok(&[
+        "kopia",
+        "las-in",
+        copy.to_str().unwrap(),
+        new.to_str().unwrap(),
+    ]);
+    assert!(
+        out.contains("3 uppgifter i profilen, 1 markerade klara"),
+        "{out}"
+    );
+
+    env.ok(&["pagang", "oppna", &ink2]);
+    let out = env.ok(&["pagang", "--dagar", "1500"]);
+    assert!(
+        out.contains(&format!("Inkomstdeklaration 2 för {year}\n")),
+        "{out}"
+    );
+
+    // Bokföringen har inte fått någon händelse av planeringen.
+    let history = env.ok(&["historik"]);
+    assert!(
+        !history.contains("profil") && !history.contains("planering"),
+        "{history}"
+    );
+    assert!(env.ok(&["verifiera"]).contains("Bokföringen är intakt"));
+}

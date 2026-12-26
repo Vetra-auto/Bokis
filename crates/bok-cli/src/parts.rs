@@ -227,6 +227,11 @@ pub fn read_back(
     );
     let store = Store::open(&restored.database, PROGRAM)?;
     let mut report = store.verify()?;
+    if let Some(plan) = bok_planering::PlanStore::open(&bok_planering::beside(&restored.database))?
+    {
+        let (facts, done) = (plan.profile()?.facts.len(), plan.done()?.len());
+        println!("Planeringen går att läsa: {facts} uppgifter i profilen, {done} markerade klara.");
+    }
     let archive = bok_archive::Archive::open(&restored.archive)?;
     let mut files = bok_store::Check {
         name: "Underlagen i kopian är oförändrade",
@@ -259,6 +264,9 @@ pub fn backup(ctx: &Ctx, cmd: BackupCmd) -> Result<()> {
                 "Databasen {} byte, {} nya underlag kopierade, {} fanns redan på målet.",
                 report.database.size, report.documents_copied, report.documents_existing
             );
+            if report.plan.is_some() {
+                println!("Planeringen (profilen och det som är klart) är med.");
+            }
             println!("Manifestets SHA-256: {}", report.manifest_sha256);
             match store.fiscal_year_for_date(store.today())? {
                 Some(year) => store.record_export(

@@ -24,6 +24,7 @@ bok-insyn = { path = "../bok-insyn" }
 bok-intake = { path = "../bok-intake" }
 # Bara operationsregistret, för systemdokumentationen; inte kopplingen till lagret.
 bok-mcp = { path = "../bok-mcp", default-features = false }
+bok-planering = { path = "../bok-planering" }
 bok-store = { path = "../bok-store" }
 # Den gamla exportcrate:n (blir bok-export) och dess beloppstyp.
 bok-sie = { path = "../bok-sie" }

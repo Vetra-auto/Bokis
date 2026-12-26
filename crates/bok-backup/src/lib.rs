@@ -7,7 +7,8 @@
 //! ```text
 //! <mål>/underlag/ab/…               underlag, delade mellan alla kopior
 //! <mål>/kopior/<tid>/bokis.db        konsistent kopia av databasen (VACUUM INTO)
-//! <mål>/kopior/<tid>/manifest.json   SHA-256 för databasen och varje underlag
+//! <mål>/kopior/<tid>/planering.db    profilen och det som är markerat klart, om den finns
+//! <mål>/kopior/<tid>/manifest.json   SHA-256 för databasen, planeringen och varje underlag
 //! <mål>/kopior/<tid>/manifest.sha256 SHA-256 för manifestet
 //! ```
 //!
@@ -71,6 +72,9 @@ pub struct Manifest {
     pub meta: BackupMeta,
     #[serde(rename = "databas")]
     pub database: FileEntry,
+    /// `planering.db`, om den fanns när kopian gjordes. Saknas i äldre kopior.
+    #[serde(rename = "planering", default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<FileEntry>,
     #[serde(rename = "underlag")]
     pub documents: Vec<FileEntry>,
 }
@@ -80,6 +84,7 @@ pub struct Manifest {
 pub struct BackupReport {
     pub dir: PathBuf,
     pub database: FileEntry,
+    pub plan: Option<FileEntry>,
     pub documents_copied: usize,
     pub documents_existing: usize,
     pub manifest_sha256: String,
@@ -100,6 +105,8 @@ impl CheckReport {
 
 const FORMAT: &str = "bokis-kopia/1";
 const DB_NAME: &str = "bokis.db";
+/// Planeringen, som ligger bredvid databasen (`bok-planering`).
+const PLAN_DB_NAME: &str = "planering.db";
 
 fn hash_file(path: &Path) -> Result<FileEntry, BackupError> {
     let data = fs::read(path).map_err(io_err(path))?;
@@ -130,6 +137,18 @@ fn integrity_check(db: &Path) -> Result<(), BackupError> {
     } else {
         Err(BackupError::Damaged(format!("integrity_check: {answer}")))
     }
+}
+
+/// En konsistent ögonblicksbild av `source`, även när den används i WAL-läge.
+fn snapshot(source: &Path, copy: &Path) -> Result<FileEntry, BackupError> {
+    {
+        let conn = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.execute("VACUUM INTO ?1", [copy.to_string_lossy().as_ref()])?;
+    }
+    integrity_check(copy)?;
+    let entry = hash_file(copy)?;
+    make_read_only(copy)?;
+    Ok(entry)
 }
 
 fn dir_name(created: &str) -> String {
@@ -163,15 +182,12 @@ pub fn create_backup(
     }
     fs::create_dir_all(&dir).map_err(io_err(&dir))?;
 
-    // Konsistent ögonblicksbild, även när databasen körs i WAL-läge.
-    let db_copy = dir.join(DB_NAME);
-    {
-        let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        conn.execute("VACUUM INTO ?1", [db_copy.to_string_lossy().as_ref()])?;
-    }
-    integrity_check(&db_copy)?;
-    let database = hash_file(&db_copy)?;
-    make_read_only(&db_copy)?;
+    let database = snapshot(db, &dir.join(DB_NAME))?;
+    let plan_file = db.with_file_name(PLAN_DB_NAME);
+    let plan = plan_file
+        .exists()
+        .then(|| snapshot(&plan_file, &dir.join(PLAN_DB_NAME)))
+        .transpose()?;
 
     // Underlagen läggs i en delad pool; det som redan finns kopieras inte igen.
     let pool = Archive::open(target.join("underlag"))?;
@@ -201,6 +217,7 @@ pub fn create_backup(
         format: FORMAT.into(),
         meta: meta.clone(),
         database: database.clone(),
+        plan: plan.clone(),
         documents,
     };
     let manifest_json =
@@ -220,6 +237,7 @@ pub fn create_backup(
     Ok(BackupReport {
         dir,
         database,
+        plan,
         documents_copied: copied,
         documents_existing: existing,
         manifest_sha256,
@@ -266,18 +284,25 @@ pub fn verify_backup(backup: &Path, document_pool: &Path) -> Result<CheckReport,
         errors,
         documents_ok: 0,
     };
-    let db = backup.join(DB_NAME);
-    match hash_file(&db) {
-        Ok(entry) if entry == manifest.database => {
-            if let Err(e) = integrity_check(&db) {
-                report.errors.push(e.to_string());
+    let files = [
+        (DB_NAME, "databasen", Some(&manifest.database)),
+        (PLAN_DB_NAME, "planeringen", manifest.plan.as_ref()),
+    ];
+    for (name, what, expected) in files {
+        let Some(expected) = expected else { continue };
+        let file = backup.join(name);
+        match hash_file(&file) {
+            Ok(entry) if entry == *expected => {
+                if let Err(e) = integrity_check(&file) {
+                    report.errors.push(e.to_string());
+                }
             }
+            Ok(entry) => report.errors.push(format!(
+                "{what} har ändrats: {} ≠ {}",
+                entry.sha256, expected.sha256
+            )),
+            Err(e) => report.errors.push(e.to_string()),
         }
-        Ok(entry) => report.errors.push(format!(
-            "databasen har ändrats: {} ≠ {}",
-            entry.sha256, manifest.database.sha256
-        )),
-        Err(e) => report.errors.push(e.to_string()),
     }
     let pool = Archive::open(document_pool)?;
     for entry in &manifest.documents {
@@ -302,8 +327,19 @@ pub struct Restored {
     pub documents: usize,
 }
 
-/// Läser in en kopia till en ny, tom katalog: `<ny>/bokis.db` och `<ny>/underlag`,
-/// samma layout som `bok` använder (arkivet bredvid databasen).
+/// Kopierar en fil som bara ägaren får läsa och skriva.
+fn copy_private(from: &Path, to: &Path) -> Result<(), BackupError> {
+    fs::copy(from, to).map_err(io_err(to))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(to, fs::Permissions::from_mode(0o600)).map_err(io_err(to))?;
+    }
+    Ok(())
+}
+
+/// Läser in en kopia till en ny, tom katalog: `<ny>/bokis.db`, `<ny>/underlag`
+/// och `<ny>/planering.db` om den finns i kopian, samma layout som `bok` använder (arkivet bredvid databasen).
 /// Nekar om katalogen finns och inte är tom. Kopian kontrolleras först.
 pub fn restore_into_empty(
     backup: &Path,
@@ -325,12 +361,9 @@ pub fn restore_into_empty(
     let (manifest, _) = read_manifest(backup)?;
     fs::create_dir_all(new_dir).map_err(io_err(new_dir))?;
     let database = new_dir.join(DB_NAME);
-    fs::copy(backup.join(DB_NAME), &database).map_err(io_err(&database))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&database, fs::Permissions::from_mode(0o600))
-            .map_err(io_err(&database))?;
+    copy_private(&backup.join(DB_NAME), &database)?;
+    if manifest.plan.is_some() {
+        copy_private(&backup.join(PLAN_DB_NAME), &new_dir.join(PLAN_DB_NAME))?;
     }
     let pool = Archive::open(document_pool)?;
     let archive = Archive::open(new_dir.join("underlag"))?;
@@ -404,6 +437,45 @@ mod tests {
             program_version: "0.1.0".into(),
             chain_head: Some("ab".repeat(32)),
         }
+    }
+
+    #[test]
+    fn the_plan_is_copied_checked_and_restored() {
+        let e = env();
+        let first =
+            create_backup(&e.db, &e.archive, &e.target, &meta("2026-11-14T02:00:00Z")).unwrap();
+        assert!(first.plan.is_none());
+        let json = fs::read_to_string(first.dir.join("manifest.json")).unwrap();
+        assert!(!json.contains("planering"), "{json}");
+
+        let plan = e.root.join(PLAN_DB_NAME);
+        let conn = Connection::open(&plan).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE uppgifter (v TEXT); INSERT INTO uppgifter VALUES ('helar');",
+        )
+        .unwrap();
+        drop(conn);
+        let r = create_backup(&e.db, &e.archive, &e.target, &meta("2026-11-15T02:00:00Z")).unwrap();
+        assert!(r.plan.is_some());
+        let pool = e.target.join("underlag");
+        assert!(verify_backup(&r.dir, &pool).unwrap().is_intact());
+
+        let new = e.root.join("ny");
+        restore_into_empty(&r.dir, &pool, &new).unwrap();
+        let conn = Connection::open(new.join(PLAN_DB_NAME)).unwrap();
+        let v: String = conn
+            .query_row("SELECT v FROM uppgifter", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, "helar");
+
+        // En borttagen eller ändrad planering upptäcks.
+        fs::remove_file(r.dir.join(PLAN_DB_NAME)).unwrap();
+        assert_eq!(verify_backup(&r.dir, &pool).unwrap().errors.len(), 1);
+        fs::write(r.dir.join(PLAN_DB_NAME), b"annat").unwrap();
+        let errors = verify_backup(&r.dir, &pool).unwrap().errors;
+        assert!(errors[0].contains("planeringen har ändrats"), "{errors:?}");
+        // Den äldre kopian utan planering är fortfarande hel.
+        assert!(verify_backup(&first.dir, &pool).unwrap().is_intact());
     }
 
     #[test]

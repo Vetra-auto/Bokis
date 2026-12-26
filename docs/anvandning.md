@@ -189,6 +189,40 @@ claude mcp add bokis -- ~/bokforing/target/release/bok-mcp --db ~/.local/share/b
 bok-review --db ~/.local/share/bokis/bokis.db
 ```
 
+## Profilen och det som är på gång
+
+`bok pagang` visar vad bolaget ska göra och sista dagen för det, med skälet och lagrummet. Datumen
+räknas fram ur bokföringen och några uppgifter om bolaget, profilen. De gäller aktiebolag.
+
+```bash
+bok profil                      # uppgifterna, deras källor och vad som saknas
+bok profil satt momsperiod helar --kalla "verksamt.se" --hamtad 2026-11-29
+bok profil satt arbetsgivare ja --fran 2027-02-01 --kalla "Beslut från Skatteverket"
+
+bok pagang                      # de närmaste 120 dagarna, och en rad om det som kommer senare
+bok pagang --dagar 366
+bok pagang klar arsstamma-2026 --datum 2027-05-20   # stämmans dag styr när årsredovisningen ska in
+bok pagang oppna arsstamma-2026                     # visa det igen
+```
+
+- **Uppgifterna** är `momsperiod` (`helar`, `kvartal`, `manad`, `ingen`), `momsmetod`,
+  `arbetsgivare`, `preliminarskatt` och `f-skatt`. En felaktig uppgift rättas genom att den läggs in
+  igen med samma `--fran`. Saknas en uppgift säger listan vilka datum som inte visas.
+- **Helårsmomsen** har ett tidigare datum om bolaget har handlat med andra EU-länder under året. Det
+  läses ur momsrapporten, så ett enda köp i ruta 21 räcker. Ruta 22 ger också det tidigare datumet,
+  med en upplysning om att det är oklart.
+- **Momsen är klar** när deklarationen är registrerad med `bok moms <period> --deklarerad`. Det andra
+  markeras för hand. Preliminärskatten försvinner ur listan när dagen har passerat.
+- **Helger:** listan visar dagen i lagen och, när helgregeln (lagen 1930:173, 2 §) gäller, nästa
+  vardag. För årsstämman och årsredovisningen visas bara dagen i lagen.
+- **Det som redan var försenat** när planeringen togs i bruk visas inte, utom moms. Bokis kan inte veta
+  om det är gjort.
+
+Uppgifterna ligger i `planering.db` bredvid bokföringen. De är inte räkenskapsinformation: inget
+signeras, inget hamnar i behandlingshistoriken och de är inte med i insynen eller arkivpaketet.
+`bok kopia skapa` tar med filen. Listan är en hjälp och ersätter inte Skatteverkets besked till
+bolaget.
+
 ## Kontoutdrag från Lunar
 
 Lunar Business har ingen camt.053. Exportera i stället CSV under kontots Detaljer, "Exportera
