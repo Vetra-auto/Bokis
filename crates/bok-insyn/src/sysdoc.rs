@@ -196,6 +196,13 @@ pub fn render_with(
             y.end,
             summary.join(", ")
         )?;
+        if y.start != y.original_start {
+            writeln!(
+                w,
+                "  - Början är rättad från {} med en signerad händelse; se behandlingshistoriken.",
+                y.original_start
+            )?;
+        }
     }
     writeln!(w)?;
     for s in Series::ALL {

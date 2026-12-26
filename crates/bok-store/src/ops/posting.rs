@@ -140,7 +140,7 @@ impl Store {
             let voucher = PostedVoucher {
                 series: p.series,
                 number,
-                fiscal_year: (year.start, year.end),
+                fiscal_year: (year.original_start, year.end),
                 period: (period.start, period.end),
                 date,
                 compiled_on: stored_local_date(&p.created_at)?,

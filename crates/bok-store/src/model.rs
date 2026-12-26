@@ -40,13 +40,32 @@ pub struct KeyRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FiscalYear {
     pub id: i64,
+    /// Årets första dag, den som gäller i rapporter, bokslut och deklaration.
     pub start: NaiveDate,
     pub end: NaiveDate,
+    /// Den första dagen när året lades upp. Skiljer sig från `start` bara
+    /// när det första årets början är rättad; verifikationer daterade
+    /// däremellan hör till året. Urval ur bokföringen och signaturer utgår
+    /// från den här dagen.
+    pub original_start: NaiveDate,
+}
+
+/// En signerad rättning av det första räkenskapsårets början.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiscalYearStartCorrection {
+    pub fiscal_year_id: i64,
+    pub previous: NaiveDate,
+    pub start: NaiveDate,
+    pub reason: String,
+    pub decided: String,
+    pub actor: String,
+    pub event: i64,
 }
 
 impl FiscalYear {
+    /// Om en händelse den dagen bokförs i året.
     pub fn contains(&self, date: NaiveDate) -> bool {
-        self.start <= date && date <= self.end
+        self.original_start <= date && date <= self.end
     }
 
     /// "2026" för ett kalenderår, annars "2025/26".

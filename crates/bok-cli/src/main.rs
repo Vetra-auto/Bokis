@@ -291,7 +291,8 @@ struct InitArgs {
     /// Den publika nyckeln [standard: nyckelfilen + .pub].
     #[arg(long)]
     public_key: Option<PathBuf>,
-    /// Första räkenskapsåret: 2026 eller 2025-07-01:2026-06-30.
+    /// Första räkenskapsåret: 2026 eller 2025-07-01:2026-06-30. För ett nytt aktiebolag från
+    /// registreringsdagen på registreringsbeviset: 2026-03-16:2026-12-31.
     #[arg(long)]
     year: Option<String>,
     /// Säkerhetsnivån. mjukvara: alla nycklar godtas, också en nyckelfil. hardvara: bara
@@ -327,6 +328,16 @@ enum YearCmd {
     Add { year: String },
     #[command(visible_alias = "lista")]
     List,
+    /// Rättar det första räkenskapsårets början, till exempel till dagen då Bolagsverket registrerade
+    /// bolaget. Signeras med nyckeln. Inget bokfört ändras.
+    #[command(visible_alias = "ratta-start")]
+    CorrectStart {
+        /// Den riktiga första dagen, till exempel 2026-03-16.
+        date: String,
+        /// Varför, och vilken handling som visar det.
+        #[arg(long, visible_alias = "orsak")]
+        reason: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -766,7 +777,7 @@ fn date_or(store: &Store, arg: Option<&str>) -> Result<NaiveDate> {
         None => Ok(store
             .fiscal_years()?
             .first()
-            .map(|y| y.start)
+            .map(|y| y.original_start)
             .unwrap_or_else(|| store.today())),
     }
 }
@@ -832,6 +843,10 @@ fn init(ctx: &Ctx, args: InitArgs) -> Result<()> {
             y.label(),
             y.start,
             y.end
+        );
+        println!(
+            "Är bolaget nytt? Jämför datumen med registreringsbeviset från Bolagsverket: året \
+             börjar på registreringsdagen. Fel dag rättas med `bok ar ratta-start`."
         );
     }
     Ok(())
@@ -929,13 +944,54 @@ fn year(ctx: &Ctx, cmd: YearCmd) -> Result<()> {
                     .filter(|p| p.status == PeriodStatus::Open)
                     .count();
                 println!(
-                    "{:<8} {} – {}  {} perioder, {open} öppna",
+                    "{:<8} {} – {}  {} perioder, {open} öppna{}",
                     y.label(),
                     y.start,
                     y.end,
-                    periods.len()
+                    periods.len(),
+                    if y.start == y.original_start {
+                        String::new()
+                    } else {
+                        format!(" (upplagt från {})", y.original_start)
+                    }
                 );
             }
+        }
+        YearCmd::CorrectStart { date, reason } => {
+            let start = input::parse_date(&date)?;
+            let mut store = ctx.open()?;
+            let Some(y) = store.fiscal_years()?.first().copied() else {
+                bail!("det finns inget räkenskapsår; lägg till ett med `bok year add 2026`");
+            };
+            store.check_fiscal_year_start(y.id, start)?;
+            println!(
+                "Räkenskapsår {}: {} – {} rättas till {start} – {}.",
+                y.label(),
+                y.start,
+                y.end,
+                y.end
+            );
+            println!("Orsak: {}", reason.trim());
+            let before: Vec<String> = store
+                .journal(y.id)?
+                .iter()
+                .filter(|v| v.date < start)
+                .map(|v| format!("{} ({})", v.reference, v.date))
+                .collect();
+            if !before.is_empty() {
+                println!(
+                    "Daterade före {start} men kvar i året, oförändrade: {}.",
+                    before.join(", ")
+                );
+            }
+            let y = store.correct_fiscal_year_start(
+                &ctx.actor(),
+                y.id,
+                start,
+                &reason,
+                &ctx.signer(),
+            )?;
+            println!("Räkenskapsår {} är nu {} – {}.", y.label(), y.start, y.end);
         }
     }
     Ok(())

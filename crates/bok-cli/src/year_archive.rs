@@ -90,7 +90,11 @@ pub fn write(ctx: &Ctx, year: Option<&str>, target: &Path) -> Result<()> {
         &dir.join("sie")
             .join(format!("bokis-{}.se", label.replace('/', "-"))),
     )?;
-    let vat_period = format!("{}:{}", y.start.format("%Y-%m"), y.end.format("%Y-%m"));
+    let vat_period = format!(
+        "{}:{}",
+        y.original_start.format("%Y-%m"),
+        y.end.format("%Y-%m")
+    );
     for (file, args) in [
         ("grundbok.txt", vec!["grundbok", "--year", &label]),
         ("huvudbok.txt", vec!["huvudbok", "--year", &label]),
@@ -115,7 +119,9 @@ pub fn write(ctx: &Ctx, year: Option<&str>, target: &Path) -> Result<()> {
     let mut wanted: BTreeSet<String> = used_by.keys().cloned().collect();
     for a in &attachments {
         let received = a.received_at.get(..10).unwrap_or("");
-        if received >= y.start.to_string().as_str() && received <= y.end.to_string().as_str() {
+        if received >= y.original_start.to_string().as_str()
+            && received <= y.end.to_string().as_str()
+        {
             wanted.insert(a.sha256.clone());
         }
     }

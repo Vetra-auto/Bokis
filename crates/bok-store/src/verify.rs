@@ -19,6 +19,7 @@ use bok_core::signature::{
 use bok_core::voucher::{Counterparty, PostedVoucher, validate_lines};
 use bok_core::{AccountNumber, PeriodStatus};
 
+use crate::ops::fiscal_year_start::{corrections, start_correction_hash};
 use crate::ops::security::{SECURITY_LEVEL_DECIDED, security_level_hash};
 use crate::ops::{
     KEY_COLUMNS, corrected_original, fiscal_year_by_id, key_by_id, key_from_row, parse_series,
@@ -101,6 +102,7 @@ impl Store {
                 self.verify_vouchers()?,
                 self.verify_periods()?,
                 self.verify_chart()?,
+                self.verify_fiscal_year_starts()?,
                 self.verify_keys()?,
                 self.verify_security_level()?,
                 self.verify_bank()?,
@@ -231,6 +233,60 @@ impl Store {
                     .join(", "),
                 vat_period_label(d.from, d.to)
             ));
+        }
+        Ok(c)
+    }
+
+    /// Rättningarna av räkenskapsårens början: varje rättning är signerad och
+    /// utgår från den dag som gällde före.
+    fn verify_fiscal_year_starts(&self) -> Result<Check> {
+        let mut c = check("Räkenskapsårens början är upplagd eller rättad med signatur");
+        let mut current = std::collections::BTreeMap::new();
+        for y in self.fiscal_years()? {
+            c.checked += 1;
+            current.insert(y.id, (y, y.original_start));
+        }
+        for r in corrections(self.conn())? {
+            c.checked += 1;
+            let label = format!("rättningen av räkenskapsårets början till {}", r.start);
+            let Some((year, before)) = current.get_mut(&r.fiscal_year_id) else {
+                c.problems
+                    .push(format!("{label}: räkenskapsåret finns inte"));
+                continue;
+            };
+            if r.previous != *before {
+                c.problems.push(format!(
+                    "{label}: början före var {before} men rättningen anger {}",
+                    r.previous
+                ));
+            }
+            *before = r.start;
+            let hash = start_correction_hash(year.original_start, year.end, &r);
+            let event = self.event_sig(r.event)?;
+            let stored = event
+                .as_ref()
+                .and_then(|e| e.new.as_ref()?["beslutshash"].as_str().map(str::to_string));
+            if stored.as_deref() != Some(hash.as_str()) {
+                c.problems
+                    .push(format!("{label} stämmer inte med sitt signerade beslut"));
+                continue;
+            }
+            let Some(signature) = event.and_then(|e| e.signature) else {
+                c.problems.push(format!("{label} är inte signerad"));
+                continue;
+            };
+            match self.signing_key(&signature)? {
+                Some(key) => {
+                    if let Err(e) = verify(&key.public_key, NS_SYSTEM, hash.as_bytes(), &signature)
+                    {
+                        c.problems
+                            .push(format!("{label}: signaturen är inte giltig: {e}"));
+                    }
+                }
+                None => c
+                    .problems
+                    .push(format!("{label}: signerad med en okänd nyckel")),
+            }
         }
         Ok(c)
     }
@@ -494,7 +550,7 @@ impl Store {
             let voucher = PostedVoucher {
                 series: parse_series(&serie)?,
                 number: nummer,
-                fiscal_year: (year.start, year.end),
+                fiscal_year: (year.original_start, year.end),
                 period: (period.start, period.end),
                 date: parse_date(&datum)?,
                 compiled_on: parse_date(&compiled)?,

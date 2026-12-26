@@ -42,6 +42,9 @@ bok proposals                             # förslag som väntar på beslut
 bok approve 1                             # bokför som nästa nummer i serien; rör vid nyckeln
 bok reject 2 --reason "dubblett"
 
+# Fel första dag på det första räkenskapsåret (se nedan)
+bok ar ratta-start 2026-03-16 --orsak "Registreringsbeviset anger första räkenskapsåret"
+
 # Rättelse: ny verifikation i serie R som tar ut originalet (och lägger till rätt rader)
 bok correct A1 --reason "fel konto" --line 6110=80,00 --line 1930=-80,00 --approve
 
@@ -58,6 +61,21 @@ bok history                               # behandlingshistoriken
 bok verify                                # serier, historikens kedja, signaturer, arkivet
 bok export sie --out bokis-2026.se        # SIE 4 med #IB, #UB och #RES, och föregående år (-1)
 ```
+
+### Det första räkenskapsårets början
+
+Ett aktiebolags första räkenskapsår börjar den dag Bolagsverket registrerar bolaget; dagen står på
+registreringsbeviset. Aktiekapitalet sätts in tidigare. Är året upplagt från fel dag rättar
+`bok ar ratta-start <dag> --orsak "..."` den. Rättningen är en signerad händelse i
+behandlingshistoriken och kan göras om; den senaste gäller.
+
+- Årsredovisningen, deklarationen, bokslutet, SIE-filens `#RAR` och datumen under *På gång* följer
+  den rättade dagen.
+- Verifikationerna, perioderna och signaturerna ändras inte. Det som är daterat före den nya dagen,
+  till exempel aktiekapitalet, hör till året och har kvar datumet då affärshändelsen inträffade.
+  I SIE-filen ligger en sådan verifikation före `#RAR`, vilket en del program kan anmärka på.
+- Bara det första året kan rättas, inte till en dag före den upplagda, och inte när bokslutsposter
+  i serie B är bokförda: de är räknade på årets längd och rättas först.
 
 Positivt belopp i `--line` är debet och negativt kredit. Ett förslag kan också läggas som JSON
 med `--file` (samma form som agenten kommer att använda). Kommandona har svenska alias:

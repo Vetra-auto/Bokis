@@ -9,6 +9,7 @@ use bok_core::voucher::{Counterparty, VoucherError};
 use bok_core::{AccountNumber, Money, VoucherRef};
 
 use crate::model::*;
+use crate::ops::fiscal_year_start::FISCAL_YEAR_COLUMNS;
 use crate::ops::{
     KEY_COLUMNS, PROPOSAL_COLUMNS, account_from_row, account_name, decision_for, fiscal_year_by_id,
     fiscal_year_from_row, key_from_row, parse_series, period_by_id, period_for_date,
@@ -148,9 +149,9 @@ impl Store {
     }
 
     pub fn fiscal_years(&self) -> Result<Vec<FiscalYear>> {
-        let mut stmt = self
-            .conn()
-            .prepare("SELECT id, start, slut FROM rakenskapsar ORDER BY start")?;
+        let mut stmt = self.conn().prepare(&format!(
+            "SELECT {FISCAL_YEAR_COLUMNS} FROM rakenskapsar r ORDER BY r.start"
+        ))?;
         let years = stmt
             .query_map([], fiscal_year_from_row)?
             .collect::<rusqlite::Result<_>>()?;
@@ -165,7 +166,9 @@ impl Store {
         Ok(self
             .conn()
             .query_row(
-                "SELECT id, start, slut FROM rakenskapsar WHERE start <= ?1 AND slut >= ?1",
+                &format!(
+                    "SELECT {FISCAL_YEAR_COLUMNS} FROM rakenskapsar r WHERE r.start <= ?1 AND r.slut >= ?1"
+                ),
                 params![date.to_string()],
                 fiscal_year_from_row,
             )
@@ -477,7 +480,14 @@ impl Store {
     ) -> Result<Vec<TrialBalanceRow>> {
         let conn = self.conn();
         let year = fiscal_year_by_id(conn, fiscal_year_id)?;
-        if from > to || from < year.start || to > year.end {
+        // Det som är daterat före en rättad början hör till årets rörelse och
+        // är ingen ingående balans.
+        let from = if from == year.start {
+            year.original_start
+        } else {
+            from
+        };
+        if from > to || from < year.original_start || to > year.end {
             return Err(StoreError::Invalid(format!(
                 "{from}–{to} ligger inte inom räkenskapsåret {} ({} – {})",
                 year.label(),

@@ -97,6 +97,7 @@ pub(crate) fn action_label(action: &str) -> &str {
         "databas.skapad" => "Bokföringen skapad",
         "nyckel.registrerad" => "Nyckel registrerad",
         "rakenskapsar.skapat" => "Räkenskapsår upplagt",
+        bok_store::FISCAL_YEAR_START_CORRECTED => "Räkenskapsårets början rättad",
         "kontoplan.andrad" => "Kontoplanen ändrad",
         "motpart.skapad" => "Motpart registrerad",
         "motpart.andrad" => "Motpart ändrad",
@@ -543,6 +544,28 @@ pub(crate) fn line_text(names: &HashMap<u16, String>, account: u16, text: Option
     s
 }
 
+/// Förklarar en rättad början, så att verifikationer daterade före
+/// räkenskapsårets första dag inte ser ut som fel. Tom när inget är rättat.
+fn start_correction_note(i: &Insyn, y: &FiscalYear) -> Result<String> {
+    if y.start == y.original_start {
+        return Ok(String::new());
+    }
+    let corrections = i.store.fiscal_year_start_corrections()?;
+    let Some(c) = corrections.iter().rfind(|c| c.fiscal_year_id == y.id) else {
+        return Ok(String::new());
+    };
+    Ok(format!(
+        "<p class=\"notis\">Räkenskapsåret lades upp med början {} och är rättat till {} ({}, {}): {}. \
+         Verifikationer med tidigare datum hör till året och har kvar datumet då affärshändelsen \
+         inträffade.</p>\n",
+        y.original_start,
+        y.start,
+        esc(&bok_store::display_timestamp(&c.decided)),
+        esc(&c.actor),
+        esc(c.reason.trim_end_matches('.'))
+    ))
+}
+
 pub(crate) fn journal(i: &Insyn, y: &FiscalYear) -> Result<String> {
     let vouchers = i.store.journal(y.id)?;
     let names = i.account_names(y.end)?;
@@ -556,6 +579,7 @@ pub(crate) fn journal(i: &Insyn, y: &FiscalYear) -> Result<String> {
         y.start,
         y.end
     )?;
+    b.push_str(&start_correction_note(i, y)?);
     b.push_str(
         "<p class=\"utskrift-dold\"><a href=\"grundbok.csv\">Grundboken som CSV</a> för kalkylprogram \
          (semikolon och decimalkomma).</p>\n",
@@ -1781,7 +1805,7 @@ pub(crate) fn annual_accounts(i: &Insyn, y: &FiscalYear) -> Result<String> {
 }
 
 pub(crate) fn vat(i: &Insyn, y: &FiscalYear) -> Result<String> {
-    let year_report = i.store.vat_report(y.start, y.end)?;
+    let year_report = i.store.vat_report(y.original_start, y.end)?;
     let names = i.account_names(y.end)?;
     let mut months = Vec::new();
     for p in i.store.periods(y.id)? {

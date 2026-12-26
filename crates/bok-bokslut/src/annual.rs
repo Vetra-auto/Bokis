@@ -162,7 +162,7 @@ pub fn readiness(store: &Store, year: &FiscalYear) -> Result<Vec<String>> {
             open.join(", ")
         ));
     }
-    let pending = store.undecided_proposals(year.start, year.end, "")?;
+    let pending = store.undecided_proposals(year.original_start, year.end, "")?;
     if !pending.is_empty() {
         out.push(format!(
             "{} i året väntar på beslut: {}.",

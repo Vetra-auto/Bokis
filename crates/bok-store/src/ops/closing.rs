@@ -57,7 +57,7 @@ impl Store {
     /// periodiseringsfond, skatt, årets resultat. Varje steg räknar på det
     /// som är bokfört, så det som väntar ska beslutas först.
     pub fn require_decided(&self, year: &FiscalYear, except: &str, step: &str) -> Result<()> {
-        let pending = self.undecided_proposals(year.start, year.end, except)?;
+        let pending = self.undecided_proposals(year.original_start, year.end, except)?;
         if pending.is_empty() {
             return Ok(());
         }

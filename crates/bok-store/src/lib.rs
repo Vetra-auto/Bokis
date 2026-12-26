@@ -40,6 +40,7 @@ pub use model::*;
 pub use ops::annual_report::{ANNUAL_REPORT_TEXT_SET, AnnualReportText};
 pub use ops::archive_plan::{ARCHIVE_PLAN_SET, ArchivePlanRecord};
 pub use ops::assets::{ASSET_DISPOSED, ASSET_REGISTERED};
+pub use ops::fiscal_year_start::FISCAL_YEAR_START_CORRECTED;
 pub use ops::insyn_access::{
     INSYN_LINK_CREATED, INSYN_LINK_REVOKED, INSYN_LOGIN, InsynLink, MAX_INSYN_LINK_DAYS,
 };

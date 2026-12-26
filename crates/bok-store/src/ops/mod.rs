@@ -6,6 +6,7 @@ pub(crate) mod assets;
 mod bank;
 mod cases;
 mod closing;
+pub(crate) mod fiscal_year_start;
 pub(crate) mod insyn_access;
 mod periods;
 mod posting;
@@ -24,6 +25,7 @@ use bok_core::signature::{self, signer_fingerprint};
 use bok_core::voucher::{CorrectedOriginal, Counterparty, Line};
 use bok_core::{AccountNumber, Money, PeriodStatus, Series, VoucherRef};
 
+use self::fiscal_year_start::FISCAL_YEAR_COLUMNS;
 use crate::model::*;
 use crate::write::Actor;
 use crate::{Result, StoreError, local_date, parse_date};
@@ -56,7 +58,7 @@ pub(crate) fn require_human(actor: &Actor, what: &'static str) -> Result<()> {
 
 pub(crate) fn fiscal_year_by_id(conn: &Connection, id: i64) -> Result<FiscalYear> {
     conn.query_row(
-        "SELECT id, start, slut FROM rakenskapsar WHERE id = ?1",
+        &format!("SELECT {FISCAL_YEAR_COLUMNS} FROM rakenskapsar r WHERE r.id = ?1"),
         params![id],
         fiscal_year_from_row,
     )
@@ -69,6 +71,7 @@ pub(crate) fn fiscal_year_from_row(r: &Row<'_>) -> rusqlite::Result<FiscalYear> 
         id: r.get(0)?,
         start: parse_date(&r.get::<_, String>(1)?)?,
         end: parse_date(&r.get::<_, String>(2)?)?,
+        original_start: parse_date(&r.get::<_, String>(3)?)?,
     })
 }
 

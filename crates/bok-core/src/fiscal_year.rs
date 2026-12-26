@@ -23,8 +23,8 @@ pub fn validate(start: NaiveDate, end: NaiveDate) -> Result<(), FiscalYearError>
 }
 
 /// Som [`validate`], men för bokföringens första räkenskapsår: det börjar
-/// när bokföringsskyldigheten inträder, till exempel den dag ett aktiebolag
-/// bildas, och får därför börja vilken dag som helst (BFL 2 kap. 1 §,
+/// när bokföringsskyldigheten inträder, för ett aktiebolag den dag
+/// Bolagsverket registrerar det, och får därför börja vilken dag som helst (BFL 2 kap. 1 §,
 /// 3 kap. 3 §). Det slutar ändå den sista i en månad och är högst 18
 /// månader; den första, bruten månaden räknas som en hel.
 pub fn validate_first(start: NaiveDate, end: NaiveDate) -> Result<(), FiscalYearError> {

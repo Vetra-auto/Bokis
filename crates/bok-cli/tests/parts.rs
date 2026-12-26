@@ -1618,3 +1618,107 @@ fn watches_are_added_confirmed_and_finished() {
     env.ok(&["bevakning", "oppna", "1"]);
     assert!(env.ok(&["bevakning"]).contains("Följ upp beslutet"));
 }
+
+/// Bolaget registrerades den 16 mars men året lades upp från dagen då
+/// aktiekapitalet sattes in. Rättningen når SIE-filen och insynen, och
+/// bokföringen verifierar som förut.
+#[test]
+fn the_first_year_start_is_corrected_from_the_command_line() {
+    let Some(env) = Env::new() else {
+        eprintln!("ssh-keygen saknas; hoppar över testet");
+        return;
+    };
+    std::fs::create_dir_all(env.path("data")).unwrap();
+    env.ok(&[
+        "init",
+        "--security",
+        "mjukvara",
+        "--company",
+        "Testbolaget AB",
+        "--orgnr",
+        "559999-9991",
+        "--year",
+        "2026-03-02:2026-12-31",
+    ]);
+    let chart = env.path("konton.txt");
+    std::fs::write(&chart, "1930;Företagskonto\n2081;Aktiekapital\n").unwrap();
+    env.ok(&["konto", "importera", chart.to_str().unwrap()]);
+    env.ok(&[
+        "foresla",
+        "--date",
+        "2026-03-02",
+        "--text",
+        "Aktiekapital",
+        "--line",
+        "1930=25000",
+        "--line",
+        "2081=-25000",
+        "--approve",
+    ]);
+    let before = env.ok(&["saldobalans"]);
+
+    let err = env.fails(&["ar", "ratta-start", "2026-03-16"]);
+    assert!(err.contains("--reason"), "{err}");
+    let out = env.ok(&[
+        "ar",
+        "ratta-start",
+        "2026-03-16",
+        "--orsak",
+        "Registreringsbevis från Bolagsverket",
+    ]);
+    assert!(
+        out.contains("Daterade före 2026-03-16 men kvar i året, oförändrade: A1 (2026-03-02)."),
+        "{out}"
+    );
+    assert!(
+        out.contains("Räkenskapsår 2026 är nu 2026-03-16 – 2026-12-31."),
+        "{out}"
+    );
+    let list = env.ok(&["ar", "lista"]);
+    assert!(
+        list.contains("2026-03-16 – 2026-12-31") && list.contains("(upplagt från 2026-03-02)"),
+        "{list}"
+    );
+    env.ok(&["verifiera"]);
+
+    // Samma saldon; aktiekapitalet är inte en ingående balans.
+    let after = env.ok(&["saldobalans"]);
+    assert_eq!(
+        before.replace("2026-03-02", "2026-03-16"),
+        after,
+        "saldobalansen"
+    );
+
+    let sie = env.path("bok.se");
+    env.ok(&["exportera", "sie", "--out", sie.to_str().unwrap()]);
+    let sie = String::from_utf8_lossy(&std::fs::read(&sie).unwrap()).into_owned();
+    assert!(sie.contains("#RAR 0 20260316 20261231"), "{sie}");
+    assert!(sie.contains("20260302"), "A1 har kvar sitt datum: {sie}");
+
+    // Räkenskapsårets början i deklarationen (fält 7011) är den rättade dagen.
+    let ink2 = env.path("ink2");
+    let out = env.ok(&[
+        "deklaration",
+        "ink2",
+        ink2.to_str().unwrap(),
+        "--year",
+        "2026",
+        "--postnr",
+        "12345",
+        "--postort",
+        "Exempelstad",
+    ]);
+    assert!(out.contains("2026-03-16"), "{out}");
+    let form = std::fs::read(ink2.join("BLANKETTER.SRU")).unwrap();
+    let form = String::from_utf8_lossy(&form);
+    assert!(form.contains("#UPPGIFT 7011 20260316"), "{form}");
+
+    let pages = env.path("insyn");
+    env.ok(&["insyn", "export", pages.to_str().unwrap(), "--year", "2026"]);
+    let journal = std::fs::read_to_string(pages.join("ar-2026/grundbok.html")).unwrap();
+    assert!(
+        journal.contains("är rättat till 2026-03-16")
+            && journal.contains("Registreringsbevis från Bolagsverket"),
+        "{journal}"
+    );
+}

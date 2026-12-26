@@ -43,7 +43,12 @@ fn asset_from_row(r: &Row<'_>) -> rusqlite::Result<Asset> {
         (Some(series), Some(number)) => {
             let start = parse_date(&r.get::<_, String>(12)?)?;
             let end = parse_date(&r.get::<_, String>(13)?)?;
-            let year = crate::FiscalYear { id: 0, start, end };
+            let year = crate::FiscalYear {
+                id: 0,
+                start,
+                end,
+                original_start: start,
+            };
             Some(format!("{series}{number} ({})", year.label()))
         }
         _ => None,

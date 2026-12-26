@@ -149,7 +149,7 @@ impl Store {
     /// Lägger till ett räkenskapsår med en öppen period per månad och
     /// nummerserierna A, B, I och R, som alla börjar på 1. Det första
     /// räkenskapsåret får börja vilken dag som helst, till exempel den dag
-    /// bolaget bildades; de följande börjar den första i en månad.
+    /// bolaget registrerades; de följande börjar den första i en månad.
     pub fn add_fiscal_year(
         &mut self,
         actor: &Actor,
@@ -191,7 +191,15 @@ impl Store {
                     "perioder": periods.len(),
                     "serier": ["A", "B", "I", "R"],
                 }));
-            Ok((FiscalYear { id, start, end }, event))
+            Ok((
+                FiscalYear {
+                    id,
+                    start,
+                    end,
+                    original_start: start,
+                },
+                event,
+            ))
         })
     }
 
